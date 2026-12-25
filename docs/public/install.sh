@@ -42,9 +42,23 @@ apt-get install -y tagcache
 
 echo
 echo "TagCache $(tagcache --version | awk '{print $2}') is installed."
+cat <<'MSG'
+
+Before you start it on a machine other people can reach, note the defaults:
+  - it listens on every network interface (HTTP 8888, TCP 1984, Redis 6379)
+  - the sign-in is admin / password
+  - the TCP port (1984) asks for no password
+
+To keep it on this machine only, with its own password:
+  cfg() { sudo -u tagcache env TAGCACHE_CONFIG=/var/lib/tagcache/tagcache.conf tagcache config set "$@"; }
+  cfg server.bind_address 127.0.0.1
+  cfg security.tcp_require_auth true
+  cfg authentication.password 'choose-a-password'
+
+MSG
 if [ -d /run/systemd/system ]; then
   echo "Start it:   sudo systemctl enable --now tagcache"
 else
   echo "Start it:   tagcache server"
 fi
-echo "Dashboard:  http://localhost:8888  (admin / password; change these before exposing the server)"
+echo "Dashboard:  http://localhost:8888"
