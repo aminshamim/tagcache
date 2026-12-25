@@ -11,7 +11,7 @@
 
 ## Limitations
 - No persistence (in-memory only)
-- The memory limit counts stored values plus a per-key estimate, not the whole process: leave headroom (see [Memory limit and eviction](../guide/eviction.md))
+- The memory limit counts keys, values, tags and a per-key estimate, not the whole process: leave headroom (see [Memory limit and eviction](../guide/eviction.md))
 - Clustering is sharding only: no replicas, no failover, and the node list is fixed at start (see [Clustering](../guide/clustering.md))
 - In a cluster, requests that reach the wrong node are forwarded at a fraction of direct speed; use a Redis Cluster client for full throughput
 - Keys and values are UTF-8 text; there is no binary protocol or compression

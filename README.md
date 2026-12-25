@@ -110,6 +110,8 @@ redis-cli -a password set hello world
 open http://localhost:8888
 ```
 
+**Dashboard sign-in (defaults):** <http://localhost:8888> · username `admin` · password `password`. Change them before the server is reachable by anyone else: see [Authentication & Security](#-authentication--security).
+
 ## 📥 Installation
 
 ### 📦 Pre-built Binaries (Recommended)
@@ -120,13 +122,13 @@ Download the latest binaries from our [GitHub Releases](https://github.com/amins
 ```bash
 # For macOS Intel (x86_64)
 curl -L -o tagcache-macos-x86_64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-macos-x86_64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-macos-x86_64.tar.gz
 tar xzf tagcache-macos-x86_64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
 # For macOS Apple Silicon (ARM64/M1/M2/M3)
 curl -L -o tagcache-macos-arm64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-macos-arm64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-macos-arm64.tar.gz
 tar xzf tagcache-macos-arm64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
@@ -138,13 +140,13 @@ tagcache --version
 ```bash
 # For Linux x86_64
 curl -L -o tagcache-linux-x86_64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-linux-x86_64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64.tar.gz
 tar xzf tagcache-linux-x86_64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
 # For Linux ARM64 (Raspberry Pi, ARM servers)
 curl -L -o tagcache-linux-arm64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-linux-arm64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64.tar.gz
 tar xzf tagcache-linux-arm64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
@@ -152,11 +154,15 @@ sudo cp tagcache bench_tcp /usr/local/bin/
 tagcache --version
 ```
 
+The pre-built Linux binaries, the `.deb` and the `.rpm` need glibc 2.34 or newer: Ubuntu 22.04+,
+Debian 12+, RHEL / AlmaLinux / Rocky 9+, Fedora. On older systems (and on Alpine) use the static
+`-musl` archives, which have no such requirement.
+
 #### 🪟 Windows
 ```bash
 # Download and extract
 curl -L -o tagcache-windows-x86_64.zip \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-windows-x86_64.zip
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-windows-x86_64.zip
 # Extract tagcache.exe and bench_tcp.exe to your preferred location
 # Add to PATH or run directly: .\tagcache.exe --version
 ```
@@ -176,9 +182,35 @@ tagcache --version
 
 ### 🐧 Debian/Ubuntu (APT)
 ```bash
-# Download the latest .deb package
+# Add the TagCache repository (once)
+curl -fsSL https://aminshamim.github.io/tagcache/apt/tagcache.gpg \
+  | sudo tee /usr/share/keyrings/tagcache.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/tagcache.gpg] https://aminshamim.github.io/tagcache/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/tagcache.list
+
+# Install; from now on `sudo apt upgrade` also brings new versions
+sudo apt update
+sudo apt install tagcache
+
+# Start and enable the service
+sudo systemctl enable tagcache
+sudo systemctl start tagcache
+
+# Check status
+sudo systemctl status tagcache
+```
+The repository has packages for x86_64 and ARM64 and is signed; the key's fingerprint is
+`D3A2 C2CF 0A32 4CF4 B35B  4CA0 3CCB A27A 34A0 3E0F`.
+
+Prefer a single file? Download the `.deb` and install it directly:
+```bash
+# Download the latest .deb package (x86_64)
 curl -L -o tagcache.deb \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache_1.0.8_amd64.deb
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-amd64.deb
+
+# ...or for ARM64 (Raspberry Pi OS 64-bit, ARM servers)
+curl -L -o tagcache.deb \
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64.deb
 
 # Install the package
 sudo dpkg -i tagcache.deb
@@ -196,9 +228,13 @@ sudo systemctl status tagcache
 
 ### 🔴 RHEL/CentOS/Fedora (RPM)
 ```bash
-# Download the latest .rpm package
+# Download the latest .rpm package (x86_64)
 curl -L -o tagcache.rpm \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-1.0.8-1.x86_64.rpm
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64.rpm
+
+# ...or for ARM64
+curl -L -o tagcache.rpm \
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-aarch64.rpm
 
 # Install the package
 sudo rpm -ivh tagcache.rpm
@@ -213,6 +249,27 @@ sudo systemctl start tagcache
 # Check status
 sudo systemctl status tagcache
 ```
+
+### 🏔️ Alpine Linux
+```sh
+# Static (musl) build. On ARM64 use tagcache-linux-arm64-musl.tar.gz instead
+wget -O tagcache.tar.gz \
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64-musl.tar.gz
+tar xzf tagcache.tar.gz
+install -m 755 tagcache bench_tcp /usr/local/bin/
+
+# Verify installation
+tagcache --version
+
+# Optional: run it as an OpenRC service (as root)
+addgroup -S tagcache
+adduser -S -D -H -h /var/lib/tagcache -s /sbin/nologin -G tagcache tagcache
+install -m 755 tagcache.initd /etc/init.d/tagcache
+rc-update add tagcache default
+rc-service tagcache start
+rc-service tagcache status
+```
+The service keeps its settings in `/var/lib/tagcache/tagcache.conf` and logs to `/var/log/tagcache/tagcache.log`.
 
 ### 🐳 Docker
 ```bash
@@ -259,8 +316,13 @@ Each release includes binaries for all major platforms:
 | **Linux** | x86_64 (musl) | `tagcache-linux-x86_64-musl.tar.gz` |
 | **Linux** | ARM64 (musl) | `tagcache-linux-arm64-musl.tar.gz` |
 | **Windows** | x86_64 | `tagcache-windows-x86_64.zip` |
-| **Debian** | x86_64 | `tagcache_X.X.X_amd64.deb` |
-| **RPM** | x86_64 | `tagcache-X.X.X-1.x86_64.rpm` |
+| **Debian / Ubuntu** | x86_64 | `tagcache-linux-amd64.deb` |
+| **Debian / Ubuntu** | ARM64 | `tagcache-linux-arm64.deb` |
+| **Fedora / RHEL** | x86_64 | `tagcache-linux-x86_64.rpm` |
+| **Fedora / RHEL** | ARM64 | `tagcache-linux-aarch64.rpm` |
+
+The musl archives are fully static: they run on Alpine and on any other Linux, whatever its C library.
+The `.deb` and `.rpm` files are also published under versioned names (`tagcache_X.Y.Z_amd64.deb`, `tagcache-X.Y.Z-1.x86_64.rpm`).
 
 ### ✅ Verify Installation
 
@@ -437,7 +499,7 @@ By default TagCache stores everything it is given. Set `cache.max_memory_mb` to 
 
 The names and behaviour match Redis' `maxmemory-policy`. As in Redis the choice is approximate: five random keys are sampled and the best candidate among them is removed. A `volatile-*` policy refuses writes when it finds no key with a TTL to remove.
 
-The limit counts value bytes plus about 160 bytes per key. Tag indexes and allocator overhead are not counted, so the process uses more memory than the limit; leave headroom.
+The limit counts each key's text, its value and its tags, plus about 160 bytes per key and 48 bytes per tag for bookkeeping. Allocator overhead is not counted, so the process uses somewhat more memory than the limit; leave headroom.
 
 Both settings can be changed without a restart:
 
@@ -875,7 +937,7 @@ Response:
   "shard_bytes": [116232, 110871, "..."]
 }
 ```
-`bytes` is the total length of the stored values (not process memory). `items` can briefly include expired entries that the sweeper has not removed yet.
+`bytes` is the size of the stored keys, values and tags, with a small allowance per tag (not process memory). `items` can briefly include expired entries that the sweeper has not removed yet.
 
 ### Auth endpoints
 | Endpoint | Body | Response |
@@ -1151,7 +1213,7 @@ Thousand operations per second, average of three 10-second rounds, measured with
 
 | Server | SET | GET | SET, pipeline 16 | GET, pipeline 16 | Mixed 1:10 |
 |---|---|---|---|---|---|
-| **TagCache 1.0.8** | **814** | **835** | **5,922** | **6,791** | **834** |
+| **TagCache 1.1.0** | **814** | **835** | **5,922** | **6,791** | **834** |
 | Dragonfly 2.2 | 747 | 798 | 4,330 | 4,566 | 748 |
 | Valkey 9 | 727 | 771 | 3,592 | 4,686 | 736 |
 | Redis 8 | 705 | 728 | 4,893 | 6,098 | 747 |
@@ -1246,7 +1308,7 @@ wrk -t8 -c64 -d10s -s get.lua http://127.0.0.1:8888
 
 ## Limitations / Roadmap
 - No persistence (in-memory only)
-- The memory limit counts stored values plus a per-key estimate, not the whole process: leave headroom (see [Memory limit and eviction](#memory-limit-and-eviction))
+- The memory limit counts keys, values, tags and a per-key estimate, not the whole process: leave headroom (see [Memory limit and eviction](#memory-limit-and-eviction))
 - Clustering is sharding only: no replicas, no failover, and the node list is fixed at start (see [Clustering](#-clustering))
 - In a cluster, requests that reach the wrong node are forwarded at a fraction of direct speed; use a Redis Cluster client for full throughput
 - Keys and values are UTF-8 text; there is no binary protocol or compression

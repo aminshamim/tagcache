@@ -13,7 +13,7 @@ By default TagCache stores everything it is given. Set `cache.max_memory_mb` to 
 
 The names and behaviour match Redis' `maxmemory-policy`. As in Redis the choice is approximate: five random keys are sampled and the best candidate among them is removed. A `volatile-*` policy refuses writes when it finds no key with a TTL to remove.
 
-The limit counts value bytes plus about 160 bytes per key. Tag indexes and allocator overhead are not counted, so the process uses more memory than the limit; leave headroom.
+The limit counts each key's text, its value and its tags, plus about 160 bytes per key and 48 bytes per tag for bookkeeping. Allocator overhead is not counted, so the process uses somewhat more memory than the limit; leave headroom.
 
 Both settings can be changed without a restart:
 

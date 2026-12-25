@@ -1,0 +1,95 @@
+name: Documentation site
+
+# Builds docs/ with VitePress and publishes it to GitHub Pages, together with the APT repository
+# (https://aminshamim.github.io/tagcache/apt), which is rebuilt from the .deb files of the newest releases.
+# Pages serves one upload at a time, so the two always have to be published together.
+# One-time setup: repository Settings -> Pages -> Source: "GitHub Actions"; secret APT_SIGNING_KEY.
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'sdk/**/README.md', 'sdk/**/Readme.md', '.github/workflows/docs.yml', 'scripts/build-apt-repo.sh']
+  workflow_run:        # a new release has new packages for the APT repository
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # After a release that failed there is nothing new to publish
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # "last updated" dates come from git history
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: npm ci
+        working-directory: docs
+      - run: npm run build
+        working-directory: docs
+        env:
+          DOCS_BASE: ${{ steps.pages.outputs.base_path }}/
+
+      - name: Build the APT repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::warning::APT_SIGNING_KEY is not set, so the APT repository was not published. See docs/guide/releasing.md."
+            exit 0
+          fi
+          # The packages of the five newest releases, so a user can still install the previous version
+          mkdir debs
+          for tag in $(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 5 --json tagName -q '.[].tagName'); do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern 'tagcache_*.deb' --dir debs --skip-existing || true
+          done
+          ls -l debs
+          if ! ls debs/tagcache_*.deb >/dev/null 2>&1; then
+            echo "::warning::No release has a .deb file yet, so the APT repository was not published."
+            exit 0
+          fi
+
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --quiet --import
+          # The key users are told to trust (packaging/apt/tagcache.asc) must be the one that signs
+          want=$(gpg --batch --show-keys --with-colons packaging/apt/tagcache.asc | awk -F: '$1=="fpr"{print $10; exit}')
+          have=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}')
+          if [ "$want" != "$have" ]; then
+            echo "::error::APT_SIGNING_KEY ($have) is not the key in packaging/apt/tagcache.asc ($want)"
+            exit 1
+          fi
+
+          sudo apt-get install -y -qq dpkg-dev apt-utils >/dev/null
+          scripts/build-apt-repo.sh debs docs/.vitepress/dist/apt
+          rm -rf "$GNUPGHOME"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

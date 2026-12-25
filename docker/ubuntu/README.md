@@ -1,6 +1,6 @@
 # TagCache Docker Setup (Ubuntu)
 
-This Docker setup uses the official v1.0.8 release of TagCache from GitHub releases.
+This Docker setup uses the latest official release of TagCache from GitHub releases.
 
 ## Quick Start
 
@@ -25,14 +25,14 @@ curl http://localhost:8888/stats
 
 ```bash
 # Build the image
-docker build -t tagcache:v1.0.8 .
+docker build -t tagcache:ubuntu .
 
 # Run the container
 docker run -d \
   --name tagcache \
   -p 8888:8888 \
   -p 127.0.0.1:1984:1984 \
-  tagcache:v1.0.8
+  tagcache:ubuntu
 
 # Check version
 docker exec tagcache tagcache --version
@@ -79,7 +79,7 @@ docker-compose down -v
 
 ## Version Verification
 
-To verify that the container is running the correct version (1.0.8):
+To verify that the container is running the installed version:
 
 ```bash
 # Check version via command line

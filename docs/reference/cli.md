@@ -11,8 +11,8 @@ brew install aminshamim/tap/tagcache
 
 ### Debian/Ubuntu
 ```bash
-wget https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache_1.0.8_amd64.deb
-sudo dpkg -i tagcache_1.0.8_amd64.deb
+wget https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-amd64.deb
+sudo dpkg -i tagcache-linux-amd64.deb
 ```
 
 ## Basic Usage

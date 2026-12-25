@@ -8,13 +8,13 @@ Download the latest binaries from our [GitHub Releases](https://github.com/amins
 ```bash
 # For macOS Intel (x86_64)
 curl -L -o tagcache-macos-x86_64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-macos-x86_64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-macos-x86_64.tar.gz
 tar xzf tagcache-macos-x86_64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
 # For macOS Apple Silicon (ARM64/M1/M2/M3)
 curl -L -o tagcache-macos-arm64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-macos-arm64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-macos-arm64.tar.gz
 tar xzf tagcache-macos-arm64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
@@ -26,13 +26,13 @@ tagcache --version
 ```bash
 # For Linux x86_64
 curl -L -o tagcache-linux-x86_64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-linux-x86_64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64.tar.gz
 tar xzf tagcache-linux-x86_64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
 # For Linux ARM64 (Raspberry Pi, ARM servers)
 curl -L -o tagcache-linux-arm64.tar.gz \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-linux-arm64.tar.gz
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64.tar.gz
 tar xzf tagcache-linux-arm64.tar.gz
 sudo cp tagcache bench_tcp /usr/local/bin/
 
@@ -40,11 +40,15 @@ sudo cp tagcache bench_tcp /usr/local/bin/
 tagcache --version
 ```
 
+The pre-built Linux binaries, the `.deb` and the `.rpm` need glibc 2.34 or newer: Ubuntu 22.04+,
+Debian 12+, RHEL / AlmaLinux / Rocky 9+, Fedora. On older systems (and on Alpine) use the static
+`-musl` archives, which have no such requirement.
+
 ### Windows
 ```bash
 # Download and extract
 curl -L -o tagcache-windows-x86_64.zip \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-windows-x86_64.zip
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-windows-x86_64.zip
 # Extract tagcache.exe and bench_tcp.exe to your preferred location
 # Add to PATH or run directly: .\tagcache.exe --version
 ```
@@ -64,9 +68,35 @@ tagcache --version
 
 ## Debian/Ubuntu (APT)
 ```bash
-# Download the latest .deb package
+# Add the TagCache repository (once)
+curl -fsSL https://aminshamim.github.io/tagcache/apt/tagcache.gpg \
+  | sudo tee /usr/share/keyrings/tagcache.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/tagcache.gpg] https://aminshamim.github.io/tagcache/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/tagcache.list
+
+# Install; from now on `sudo apt upgrade` also brings new versions
+sudo apt update
+sudo apt install tagcache
+
+# Start and enable the service
+sudo systemctl enable tagcache
+sudo systemctl start tagcache
+
+# Check status
+sudo systemctl status tagcache
+```
+The repository has packages for x86_64 and ARM64 and is signed; the key's fingerprint is
+`D3A2 C2CF 0A32 4CF4 B35B  4CA0 3CCB A27A 34A0 3E0F`.
+
+Prefer a single file? Download the `.deb` and install it directly:
+```bash
+# Download the latest .deb package (x86_64)
 curl -L -o tagcache.deb \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache_1.0.8_amd64.deb
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-amd64.deb
+
+# ...or for ARM64 (Raspberry Pi OS 64-bit, ARM servers)
+curl -L -o tagcache.deb \
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64.deb
 
 # Install the package
 sudo dpkg -i tagcache.deb
@@ -84,9 +114,13 @@ sudo systemctl status tagcache
 
 ## RHEL/CentOS/Fedora (RPM)
 ```bash
-# Download the latest .rpm package
+# Download the latest .rpm package (x86_64)
 curl -L -o tagcache.rpm \
-  https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache-1.0.8-1.x86_64.rpm
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64.rpm
+
+# ...or for ARM64
+curl -L -o tagcache.rpm \
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-aarch64.rpm
 
 # Install the package
 sudo rpm -ivh tagcache.rpm
@@ -101,6 +135,27 @@ sudo systemctl start tagcache
 # Check status
 sudo systemctl status tagcache
 ```
+
+## Alpine Linux
+```sh
+# Static (musl) build. On ARM64 use tagcache-linux-arm64-musl.tar.gz instead
+wget -O tagcache.tar.gz \
+  https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64-musl.tar.gz
+tar xzf tagcache.tar.gz
+install -m 755 tagcache bench_tcp /usr/local/bin/
+
+# Verify installation
+tagcache --version
+
+# Optional: run it as an OpenRC service (as root)
+addgroup -S tagcache
+adduser -S -D -H -h /var/lib/tagcache -s /sbin/nologin -G tagcache tagcache
+install -m 755 tagcache.initd /etc/init.d/tagcache
+rc-update add tagcache default
+rc-service tagcache start
+rc-service tagcache status
+```
+The service keeps its settings in `/var/lib/tagcache/tagcache.conf` and logs to `/var/log/tagcache/tagcache.log`.
 
 ## Docker
 ```bash
@@ -147,8 +202,13 @@ Each release includes binaries for all major platforms:
 | **Linux** | x86_64 (musl) | `tagcache-linux-x86_64-musl.tar.gz` |
 | **Linux** | ARM64 (musl) | `tagcache-linux-arm64-musl.tar.gz` |
 | **Windows** | x86_64 | `tagcache-windows-x86_64.zip` |
-| **Debian** | x86_64 | `tagcache_X.X.X_amd64.deb` |
-| **RPM** | x86_64 | `tagcache-X.X.X-1.x86_64.rpm` |
+| **Debian / Ubuntu** | x86_64 | `tagcache-linux-amd64.deb` |
+| **Debian / Ubuntu** | ARM64 | `tagcache-linux-arm64.deb` |
+| **Fedora / RHEL** | x86_64 | `tagcache-linux-x86_64.rpm` |
+| **Fedora / RHEL** | ARM64 | `tagcache-linux-aarch64.rpm` |
+
+The musl archives are fully static: they run on Alpine and on any other Linux, whatever its C library.
+The `.deb` and `.rpm` files are also published under versioned names (`tagcache_X.Y.Z_amd64.deb`, `tagcache-X.Y.Z-1.x86_64.rpm`).
 
 ## Verify Installation
 

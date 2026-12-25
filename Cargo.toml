@@ -1,6 +1,6 @@
 [package]
 name = "tagcache"
-version = "1.0.8"
+version = "1.1.0"
 edition = "2021"
 authors = ["Md. Aminul Islam Sarker <aminshamim@gmail.com>"]
 description = "Lightweight, sharded, tag-aware in-memory cache server"
@@ -85,13 +85,18 @@ assets = [
     ["README.md", "usr/share/doc/tagcache/README", "644"],
     ["packaging/systemd/tagcache.service", "lib/systemd/system/", "644"],
 ]
+# The unit file is installed by the asset above and the scripts in packaging/debian/ reload systemd
+# themselves, so cargo-deb's own systemd support (which needs a #DEBHELPER# marker) is not used.
 maintainer-scripts = "packaging/debian/"
-systemd-units = { enable = false }
 
 # RPM package metadata
 [package.metadata.generate-rpm]
 license = "MIT"
 summary = "Lightweight, sharded, tag-aware in-memory cache server"
+# The scripts create the `tagcache` account and its directories, which the systemd unit needs
+post_install_script = "packaging/rpm/postinstall.sh"
+pre_uninstall_script = "packaging/rpm/preuninstall.sh"
+post_uninstall_script = "packaging/rpm/postuninstall.sh"
 assets = [
     { source = "target/release/tagcache", dest = "/usr/bin/tagcache", mode = "755" },
     { source = "target/release/bench_tcp", dest = "/usr/bin/bench_tcp", mode = "755" },

@@ -1,0 +1,285 @@
+name: Verify install
+
+# Runs the install commands from docs/guide/installation.md on fresh machines and checks that each
+# one gives a working server of the newest release (scripts/verify-install.sh).
+# Starts by itself when the Release workflow finishes; can also be run by hand at any time.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-install
+  cancel-in-progress: true
+
+env:
+  DOWNLOAD: https://github.com/${{ github.repository }}/releases/latest/download
+
+jobs:
+  plan:
+    name: Find the newest release
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.latest.outputs.version }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)
+          echo "Newest release: $tag"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  archive:
+    name: Archive (${{ matrix.name }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64,      os: ubuntu-latest }
+          - { name: linux-arm64,       os: ubuntu-24.04-arm }
+          - { name: linux-x86_64-musl, os: ubuntu-latest }
+          - { name: linux-arm64-musl,  os: ubuntu-24.04-arm }
+          - { name: macos-x86_64,      os: macos-15-intel }
+          - { name: macos-arm64,       os: macos-latest }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as the docs say
+        run: |
+          curl -fL -o tagcache.tar.gz "$DOWNLOAD/tagcache-${{ matrix.name }}.tar.gz"
+          tar xzf tagcache.tar.gz
+          sudo mkdir -p /usr/local/bin
+          sudo cp tagcache bench_tcp /usr/local/bin/
+      - run: sh scripts/verify-install.sh "${{ needs.plan.outputs.version }}" --start
+
+  windows:
+    name: Archive (windows-x86_64)
+    needs: plan
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and extract
+        shell: pwsh
+        run: |
+          curl.exe -fL -o tagcache-windows-x86_64.zip "$env:DOWNLOAD/tagcache-windows-x86_64.zip"
+          Expand-Archive tagcache-windows-x86_64.zip -DestinationPath tagcache-bin
+          .\tagcache-bin\tagcache.exe --version
+          Add-Content $env:GITHUB_PATH "$PWD\tagcache-bin"
+      - shell: bash
+        run: sh scripts/verify-install.sh "${{ needs.plan.outputs.version }}" --start
+
+  deb:
+    name: .deb with systemd (${{ matrix.arch }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-22.04 }
+          - { arch: amd64, os: ubuntu-latest }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as the docs say
+        run: |
+          curl -fL -o tagcache.deb "$DOWNLOAD/tagcache-linux-${{ matrix.arch }}.deb"
+          sudo apt install -y ./tagcache.deb
+          sudo systemctl enable tagcache
+          sudo systemctl start tagcache
+          sudo systemctl status tagcache --no-pager
+      - run: sh scripts/verify-install.sh "${{ needs.plan.outputs.version }}"
+      - name: Show the service log on failure
+        if: failure()
+        run: sudo journalctl -u tagcache --no-pager | tail -50
+      - name: Uninstall
+        run: |
+          sudo apt remove -y tagcache
+          ! command -v tagcache
+
+  apt:
+    name: APT repository (${{ matrix.os }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the repository as the docs say
+        run: |
+          curl -fsSL https://aminshamim.github.io/tagcache/apt/tagcache.gpg \
+            | sudo tee /usr/share/keyrings/tagcache.gpg >/dev/null
+          echo "deb [signed-by=/usr/share/keyrings/tagcache.gpg] https://aminshamim.github.io/tagcache/apt stable main" \
+            | sudo tee /etc/apt/sources.list.d/tagcache.list
+      - name: Wait until the repository offers this version
+        run: |
+          # The site is republished by another workflow after the release, so give it time
+          for attempt in $(seq 40); do
+            sudo apt-get update -o Dir::Etc::sourcelist=sources.list.d/tagcache.list -o Dir::Etc::sourceparts=- >/dev/null 2>&1 || true
+            if apt-cache policy tagcache | grep -q "Candidate: $VERSION"; then exit 0; fi
+            echo "attempt $attempt: not there yet"; sleep 30
+          done
+          apt-cache policy tagcache
+          echo "::error::The APT repository does not offer tagcache $VERSION. Check the Documentation site workflow."
+          exit 1
+      - name: Install and start
+        run: |
+          sudo apt update
+          sudo apt install -y tagcache
+          sudo systemctl enable tagcache
+          sudo systemctl start tagcache
+      - run: sh scripts/verify-install.sh "$VERSION"
+      - name: Show the service log on failure
+        if: failure()
+        run: sudo journalctl -u tagcache --no-pager | tail -50
+
+  rpm:
+    name: .rpm with systemd (${{ matrix.image }}, ${{ matrix.arch }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64,  os: ubuntu-latest,    image: almalinux/9-init }
+          - { arch: aarch64, os: ubuntu-24.04-arm, image: almalinux/9-init }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start a machine that runs systemd
+        run: |
+          docker run -d --name box --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            -v "$PWD/scripts:/scripts:ro" ${{ matrix.image }}
+          sleep 5
+      - name: Install as the docs say
+        run: |
+          docker exec box bash -ec '
+            curl -fL -o tagcache.rpm "'"$DOWNLOAD"'/tagcache-linux-${{ matrix.arch }}.rpm"
+            dnf install -y ./tagcache.rpm
+            systemctl enable tagcache
+            systemctl start tagcache
+            systemctl status tagcache --no-pager'
+      - run: docker exec box sh /scripts/verify-install.sh "${{ needs.plan.outputs.version }}"
+      - name: Show the service log on failure
+        if: failure()
+        run: docker exec box journalctl -u tagcache --no-pager | tail -50
+      - name: Uninstall
+        run: docker exec box bash -ec 'dnf remove -y tagcache; ! command -v tagcache'
+
+  fedora:
+    name: .rpm on Fedora
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, then run the server as the service account
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" fedora:latest bash -ec '
+            curl -fL -o tagcache.rpm "'"$DOWNLOAD"'/tagcache-linux-x86_64.rpm"
+            dnf install -y util-linux ./tagcache.rpm
+            getent passwd tagcache
+            cd /var/lib/tagcache
+            (setpriv --reuid tagcache --regid tagcache --clear-groups \
+               env TAGCACHE_CONFIG=/var/lib/tagcache/tagcache.conf /usr/bin/tagcache >/tmp/server.log 2>&1 &)
+            sh /scripts/verify-install.sh "${{ needs.plan.outputs.version }}" || { cat /tmp/server.log; exit 1; }'
+
+  alpine:
+    name: Alpine with OpenRC (${{ matrix.name }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64-musl, os: ubuntu-latest }
+          - { name: linux-arm64-musl,  os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as the docs say
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" alpine:latest sh -ec '
+            cd /tmp
+            wget -O tagcache.tar.gz "'"$DOWNLOAD"'/tagcache-${{ matrix.name }}.tar.gz"
+            tar xzf tagcache.tar.gz
+            install -m 755 tagcache bench_tcp /usr/local/bin/
+            tagcache --version
+
+            # A container has no init system running; this is what lets OpenRC start a service in one
+            apk add --no-cache openrc
+            mkdir -p /run/openrc && touch /run/openrc/softlevel
+
+            addgroup -S tagcache
+            adduser -S -D -H -h /var/lib/tagcache -s /sbin/nologin -G tagcache tagcache
+            install -m 755 tagcache.initd /etc/init.d/tagcache
+            rc-update add tagcache default
+            rc-service tagcache start
+            rc-service tagcache status
+            sh /scripts/verify-install.sh "${{ needs.plan.outputs.version }}" || { cat /var/log/tagcache/tagcache.log; exit 1; }'
+
+  homebrew:
+    name: Homebrew (${{ matrix.os }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put brew on PATH (Linux)
+        if: runner.os == 'Linux'
+        run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - run: brew install aminshamim/tap/tagcache
+      - run: sh scripts/verify-install.sh "${{ needs.plan.outputs.version }}" --start
+      - run: brew test aminshamim/tap/tagcache
+
+  docker:
+    name: Docker image
+    needs: plan
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pull without signing in
+        run: |
+          docker logout ghcr.io || true
+          docker pull "$IMAGE:latest" || {
+            echo "::error::Could not pull $IMAGE:latest without signing in. Make the package public: GitHub profile -> Packages -> tagcache -> Package settings -> Change visibility."
+            exit 1
+          }
+      - name: Run as the docs say
+        run: |
+          docker run --rm "$IMAGE:latest" --version
+          docker run -d --name tagcache -p 8888:8888 -p 127.0.0.1:1984:1984 "$IMAGE:latest"
+      - name: Check it through the image's own client
+        run: |
+          # The image has no shell, so the checks run from a second container that shares the first one's network
+          docker run --rm --network container:tagcache --entrypoint /usr/local/bin/tagcache "$IMAGE:latest" --version \
+            | grep -F "${{ needs.plan.outputs.version }}"
+          for i in $(seq 30); do curl -fsS http://localhost:8888/health && break; sleep 1; done
+          curl -fsS -u admin:password -X POST http://localhost:8888/put -H 'content-type: application/json' \
+            -d '{"key":"verify:install","value":"hello","tags":["verify"],"ttl_ms":60000}'
+          docker logs tagcache | tail -20
+
+  from-source:
+    name: cargo install from Git
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install --git "https://github.com/${{ github.repository }}" --features embed-ui
+      - run: sh scripts/verify-install.sh "${{ needs.plan.outputs.version }}" --start

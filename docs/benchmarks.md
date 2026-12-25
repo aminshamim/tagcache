@@ -17,7 +17,7 @@ Thousands of operations per second, average of three 10-second rounds. Higher is
 
 | Server | SET | GET | SET, pipeline 16 | GET, pipeline 16 | Mixed 1:10 |
 |---|---:|---:|---:|---:|---:|
-| **TagCache 1.0.8** | **814** | **835** | **5,922** | **6,791** | **834** |
+| **TagCache 1.1.0** | **814** | **835** | **5,922** | **6,791** | **834** |
 | Dragonfly | 747 | 798 | 4,330 | 4,566 | 748 |
 | Valkey 9 | 727 | 771 | 3,592 | 4,686 | 736 |
 | Redis 8 | 705 | 728 | 4,893 | 6,098 | 747 |
@@ -64,7 +64,7 @@ unpipelined tests.
 | **Network** | Host networking over loopback, so no Docker network translation |
 | **Load generator** | `memtier_benchmark`, 4 threads × 50 connections = 200 connections |
 | **Workload** | 100-byte values, 100,000 keys chosen at random, 10 seconds per test, three rounds |
-| **Servers** | TagCache 1.0.8, Redis 8, Valkey 9, Dragonfly, KeyDB, Garnet, Memcached 1.6, from their official images |
+| **Servers** | TagCache 1.1.0, Redis 8, Valkey 9, Dragonfly, KeyDB, Garnet, Memcached 1.6, from their official images |
 | **Threads** | 6 for every server that has the setting (Redis and Valkey I/O threads, KeyDB server threads, Dragonfly proactor threads, Memcached threads). Garnet ran with its defaults |
 | **Persistence** | Off for every server |
 | **Protocol** | The Redis protocol for all except Memcached, which used its text protocol |

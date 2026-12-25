@@ -229,7 +229,7 @@ Response:
   "shard_bytes": [116232, 110871, "..."]
 }
 ```
-`bytes` is the total length of the stored values (not process memory). `items` can briefly include expired entries that the sweeper has not removed yet.
+`bytes` is the size of the stored keys, values and tags, with a small allowance per tag (not process memory). `items` can briefly include expired entries that the sweeper has not removed yet.
 
 ## Auth endpoints
 | Endpoint | Body | Response |

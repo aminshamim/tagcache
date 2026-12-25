@@ -9,7 +9,7 @@ brew install aminshamim/tap/tagcache     # macOS or Linux
 tagcache server
 ```
 
-No Homebrew? Use Docker, a `.deb` or `.rpm` package, or a plain download: see [Installation](installation.md).
+No Homebrew? Use Docker, a `.deb` or `.rpm` package, the Alpine build, or a plain download: see [Installation](installation.md).
 
 The server now listens on three ports:
 
@@ -71,7 +71,7 @@ Every key tagged `team:blue` is gone, and nothing else was touched. That is the 
 
 ## 4. Open the dashboard
 
-Go to <http://localhost:8888> and sign in with the same username and password.
+Go to <http://localhost:8888> and sign in with username `admin` and password `password` (the defaults).
 The [dashboard guide](dashboard.md) shows what each page does.
 
 ![The dashboard's overview page](/img/overview.png)

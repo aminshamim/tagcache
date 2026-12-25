@@ -1,4 +1,4 @@
-# Ubuntu-based Dockerfile for TagCache v1.0.8
+# Ubuntu-based Dockerfile for TagCache (latest release)
 FROM ubuntu:24.04
 
 # Install necessary packages
@@ -8,12 +8,12 @@ RUN apt-get update && apt-get install -y \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-# Download and install TagCache v1.0.8 from GitHub
+# Download and install the latest TagCache release from GitHub
 RUN cd /tmp && \
-    wget https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache_1.0.8_amd64.deb && \
-    dpkg-deb -x tagcache_1.0.8_amd64.deb /tmp/pkg && \
+    wget https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-amd64.deb && \
+    dpkg-deb -x tagcache-linux-amd64.deb /tmp/pkg && \
     install -m 755 /tmp/pkg/usr/bin/tagcache /tmp/pkg/usr/bin/bench_tcp /usr/bin/ && \
-    rm -rf tagcache_1.0.8_amd64.deb /tmp/pkg
+    rm -rf tagcache-linux-amd64.deb /tmp/pkg
 
 # Create necessary directories and set permissions
 RUN mkdir -p /etc/tagcache /var/lib/tagcache /var/log/tagcache && \

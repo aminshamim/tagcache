@@ -1224,8 +1224,11 @@ impl EvictionPolicy {
     fn volatile_only(self) -> bool { matches!(self, Self::VolatileLru | Self::VolatileLfu | Self::VolatileRandom | Self::VolatileTtl) }
 }
 
-// Rough bookkeeping cost of one key (key text, map slot, entry struct) counted against the limit.
+// Rough bookkeeping cost of one key (map slot, entry struct) counted against the limit, on top of
+// its key, value and tag text.
 const ENTRY_OVERHEAD: usize = 160;
+// Rough cost of one tag on one key: the tag index slot that points back at the key.
+const TAG_OVERHEAD: usize = 48;
 const EVICTION_SAMPLES: usize = 5; // Redis' default maxmemory-samples
 
 fn clock_start() -> Instant {
@@ -1356,13 +1359,19 @@ impl Shard {
         }
     }
 
+    // Bytes an entry is charged for: its key, value and tags. Counting only the value would let
+    // long keys and many tags grow the cache far past `max_memory_mb` without ever evicting.
+    fn weight(key: &Key, entry: &Entry) -> usize {
+        key.as_str().len() + entry.value.len() + entry.tags.iter().map(|tag| tag.as_str().len() + TAG_OVERHEAD).sum::<usize>()
+    }
+
     // Write `new` into a slot (vacant or occupied), keeping index and byte counter in step.
     fn store(&self, slot: MapEntry<'_, Key, Entry>, new: Entry) {
-        self.bytes.fetch_add(new.value.len(), Relaxed);
+        self.bytes.fetch_add(Self::weight(slot.key(), &new), Relaxed);
         match slot {
             MapEntry::Occupied(mut o) => {
                 self.reindex(o.key(), &o.get().tags, &new.tags);
-                self.bytes.fetch_sub(o.get().value.len(), Relaxed);
+                self.bytes.fetch_sub(Self::weight(o.key(), o.get()), Relaxed);
                 *o.get_mut() = new;
             }
             MapEntry::Vacant(v) => {
@@ -1390,7 +1399,7 @@ impl Shard {
         let MapEntry::Occupied(o) = self.entries.entry(key) else { return None };
         if !pred(o.get()) { return None; }
         self.reindex(o.key(), &o.get().tags, &[]);
-        self.bytes.fetch_sub(o.get().value.len(), Relaxed);
+        self.bytes.fetch_sub(Self::weight(o.key(), o.get()), Relaxed);
         self.count.fetch_sub(1, Relaxed);
         Some(o.remove())
     }
@@ -1747,8 +1756,7 @@ impl Cache {
                 let new_value = current.checked_add(by).ok_or("integer overflow")?;
                 let new_text = new_value.to_string();
                 if !tags.is_empty() { shard.reindex(o.key(), &o.get().tags, &tags); }
-                shard.bytes.fetch_add(new_text.len(), Relaxed);
-                shard.bytes.fetch_sub(o.get().value.len(), Relaxed);
+                let before = Shard::weight(o.key(), o.get());
                 let entry = o.get_mut();
                 entry.value = new_text;
                 if restart_ttl {
@@ -1757,6 +1765,8 @@ impl Cache {
                 }
                 if ttl.is_some() { entry.ttl = ttl; }                                // Update TTL if provided
                 if !tags.is_empty() { entry.tags = SmallVec::from_vec(tags); }       // Replace tags if provided
+                shard.bytes.fetch_add(Shard::weight(o.key(), o.get()), Relaxed);
+                shard.bytes.fetch_sub(before, Relaxed);
                 shard.puts.fetch_add(1, Relaxed);
                 return Ok(new_value);
             }
@@ -1826,9 +1836,13 @@ impl Cache {
     // Replace the tags of an existing key. Ok(false) if the key does not exist.
     pub fn set_tags(&self, key: &str, tags: Vec<Tag>) -> Result<bool, &'static str> {
         self.check_limits(key, 0, &tags)?;
+        self.make_room(key)?; // new tags take memory too
         Ok(self.with_live_slot(key, |shard, slot| {
             shard.reindex(slot.key(), &slot.get().tags, &tags);
+            let before = Shard::weight(slot.key(), slot.get());
             slot.get_mut().tags = SmallVec::from_vec(tags);
+            shard.bytes.fetch_add(Shard::weight(slot.key(), slot.get()), Relaxed);
+            shard.bytes.fetch_sub(before, Relaxed);
         }).is_some())
     }
 
@@ -1931,7 +1945,7 @@ impl Cache {
             // cannot end up stored without its tag index
             shard.entries.retain(|key, entry| {
                 shard.reindex(key, &entry.tags, &[]);
-                shard.bytes.fetch_sub(entry.value.len(), Relaxed);
+                shard.bytes.fetch_sub(Shard::weight(key, entry), Relaxed);
                 shard.count.fetch_sub(1, Relaxed);
                 removed += 1;
                 false
@@ -3146,14 +3160,27 @@ fn resp_array<'a>(out: &mut Vec<u8>, items: impl ExactSizeIterator<Item = &'a st
 }
 
 // Redis glob: `*` any run, `?` one byte, `\x` literal x. (Character classes `[..]` are not supported.)
+// Runs in O(pattern x text): on a mismatch it goes back to the most recent `*` and lets it take one
+// more byte. (Trying every split for every `*` recursively is exponential on patterns like `a*a*a*b`,
+// which any client could send.)
 fn glob_match(pattern: &[u8], text: &[u8]) -> bool {
-    match pattern.split_first() {
-        None => text.is_empty(),
-        Some((b'*', rest)) => (0..=text.len()).any(|skip| glob_match(rest, &text[skip..])),
-        Some((b'?', rest)) => !text.is_empty() && glob_match(rest, &text[1..]),
-        Some((b'\\', rest)) if !rest.is_empty() => text.first() == rest.first() && glob_match(&rest[1..], &text[1..]),
-        Some((c, rest)) => text.first() == Some(c) && glob_match(rest, &text[1..]),
+    let (mut p, mut t) = (0, 0);
+    let mut star: Option<(usize, usize)> = None; // (pattern position after the `*`, text position it has consumed up to)
+    while t < text.len() {
+        let step = match pattern.get(p) {
+            Some(b'*') => { star = Some((p + 1, t)); p += 1; continue; }
+            Some(b'?') => Some(1),
+            Some(b'\\') if p + 1 < pattern.len() => (pattern[p + 1] == text[t]).then_some(2),
+            Some(&c) => (c == text[t]).then_some(1),
+            None => None,
+        };
+        match (step, star) {
+            (Some(step), _) => { p += step; t += 1; }
+            (None, Some((after_star, taken))) => { p = after_star; t = taken + 1; star = Some((after_star, taken + 1)); }
+            (None, None) => return false,
+        }
     }
+    pattern[p..].iter().all(|&c| c == b'*')
 }
 
 fn keys_matching(cache: &Cache, pattern: &str) -> Vec<String> {
@@ -4033,7 +4060,7 @@ mod tests {
             }
             assert_eq!(shard.tag_to_keys.iter().map(|t| t.len()).sum::<usize>(), pairs, "stale keys left in tag index");
             assert!(shard.tag_to_keys.iter().all(|t| !t.is_empty()), "empty tag left in index");
-            assert_eq!(shard.bytes.load(Relaxed), shard.entries.iter().map(|e| e.value.len()).sum::<usize>(), "byte counter drifted");
+            assert_eq!(shard.bytes.load(Relaxed), shard.entries.iter().map(|e| Shard::weight(e.key(), e.value())).sum::<usize>(), "byte counter drifted");
         }
     }
 
@@ -4200,6 +4227,16 @@ mod tests {
         assert!(redis(&["LPUSH", "list", "x"]).starts_with("-ERR unknown command"));
         assert_eq!(redis(&["FLUSHALL"]), "+OK\r\n");
         assert!(glob_match(b"user:*:name", b"user:42:name") && !glob_match(b"user:?", b"user:42"));
+        for (pattern, text, expected) in [("", "", true), ("*", "", true), ("*", "abc", true), ("a*", "a", true), ("*c", "abc", true),
+            ("a*c", "abxc", true), ("a*c", "abxd", false), ("a?c", "abc", true), ("a?c", "ac", false), ("?", "", false),
+            ("a\\*c", "a*c", true), ("a\\*c", "abc", false), ("a\\", "a\\", true), ("*a*b", "xaxxb", true), ("*a*b", "xbxxa", false),
+            ("a**b", "ab", true), ("abc", "ab", false), ("ab", "abc", false), ("*\\?", "what?", true)] {
+            assert_eq!(glob_match(pattern.as_bytes(), text.as_bytes()), expected, "{pattern:?} against {text:?}");
+        }
+        // A pattern that made the old recursive matcher take exponential time must finish at once
+        let started = Instant::now();
+        assert!(!glob_match(format!("{}b", "a*".repeat(40)).as_bytes(), "a".repeat(5000).as_bytes()));
+        assert!(started.elapsed() < Duration::from_secs(2), "glob matching is too slow: {:?}", started.elapsed());
     }
 
     #[test]
@@ -4230,7 +4267,14 @@ mod tests {
         // noeviction: at the limit, writes are refused and nothing is removed
         let cache = Cache::new(4);
         for i in 0..1000 { put(&cache, format!("old{i}"), None).unwrap(); }
-        assert_eq!(cache.used_memory(), 1000 * per_key);
+        // Each key is charged for its own text as well as its value and the fixed overhead
+        assert_eq!(cache.used_memory(), 1000 * per_key + (0..1000).map(|i| format!("old{i}").len()).sum::<usize>());
+        // ...and for its tags, so many or long tags cannot grow the cache past the limit unnoticed
+        let tagged = Cache::new(1);
+        tagged.put(Key::new("k"), String::new(), vec![Tag::new("a-long-tag"), Tag::new("b")], None).unwrap();
+        assert_eq!(tagged.used_memory(), ENTRY_OVERHEAD + 1 + (10 + TAG_OVERHEAD) + (1 + TAG_OVERHEAD));
+        tagged.set_tags("k", vec![]).unwrap();
+        assert_eq!(tagged.used_memory(), ENTRY_OVERHEAD + 1);
         cache.set_eviction(999 * per_key, EvictionPolicy::NoEviction);
         assert_eq!(put(&cache, "more".into(), None), Err("out_of_memory"));
         assert_eq!((cache.len(), cache.evictions()), (1000, 0));

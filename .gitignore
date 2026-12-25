@@ -163,3 +163,6 @@ php-ext/*.orig
 docs/node_modules/
 docs/.vitepress/dist/
 docs/.vitepress/cache/
+
+# ---- Local handover notes (not for the repository) ----
+HANDOVER.md

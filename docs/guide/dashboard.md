@@ -3,6 +3,17 @@
 The server ships with a web dashboard. There is nothing to install: open the HTTP port in a browser
 (<http://localhost:8888> by default) and sign in with the server's username and password.
 
+::: tip Default sign-in
+| | |
+|---|---|
+| **Address** | <http://localhost:8888> |
+| **Username** | `admin` |
+| **Password** | `password` |
+
+These are the defaults on a fresh server. [Change them](authentication.md) before anyone else can reach it.
+On another machine or port, use `http://<server address>:<HTTP port>`.
+:::
+
 ## Overview
 
 The first page shows the state of the cache at a glance: how many keys it holds, how much data is

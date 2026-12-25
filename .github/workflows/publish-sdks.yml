@@ -1,0 +1,91 @@
+name: Publish client libraries
+
+# Publishes the client libraries in sdk/ to their package registries. Run it by hand
+# (Actions -> Publish client libraries -> Run workflow) after bumping the versions in sdk/.
+# Each registry is published only when it is ticked AND its secret exists; see docs/guide/releasing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      npm:    { description: 'npm (JavaScript)',      type: boolean, default: false }
+      pypi:   { description: 'PyPI (Python)',         type: boolean, default: false }
+      crates: { description: 'crates.io (Rust)',      type: boolean, default: false }
+      nuget:  { description: 'NuGet (.NET)',          type: boolean, default: false }
+
+permissions:
+  contents: read
+
+jobs:
+  npm:
+    if: inputs.npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # provenance
+    defaults:
+      run:
+        working-directory: sdk/javascript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          registry-url: https://registry.npmjs.org
+      - run: test -n "$NODE_AUTH_TOKEN" || { echo "::error::Secret NPM_TOKEN is not set"; exit 1; }
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  pypi:
+    if: inputs.pypi
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write   # PyPI trusted publishing: no token needed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pipx run build sdk/python --outdir dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: dist
+
+  crates:
+    if: inputs.crates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - run: test -n "$CARGO_REGISTRY_TOKEN" || { echo "::error::Secret CARGO_REGISTRY_TOKEN is not set"; exit 1; }
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      - run: cargo publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        working-directory: sdk/rust
+
+  nuget:
+    if: inputs.nuget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: test -n "$NUGET_API_KEY" || { echo "::error::Secret NUGET_API_KEY is not set"; exit 1; }
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      - run: dotnet pack -c Release -o artifacts
+        working-directory: sdk/dotnet
+      - run: dotnet nuget push "artifacts/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        working-directory: sdk/dotnet

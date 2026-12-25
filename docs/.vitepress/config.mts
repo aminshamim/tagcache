@@ -4,9 +4,11 @@ const repo = 'https://github.com/aminshamim/tagcache'
 const sdks = ['Python', 'JavaScript', 'Rust', 'Go', '.NET', 'Java', 'Kotlin', 'PHP', 'Swift', 'Mojo']
 const sdkPath = (name: string) => `/sdk/${name.toLowerCase().replace('.', 'dot')}`
 
+// Set DOCS_BASE=/docs/ when the site is served from a sub-folder (the Pages workflow sets it).
+const base = process.env.DOCS_BASE || '/'
+
 export default defineConfig({
-  // Set DOCS_BASE=/docs/ when the site is served from a sub-folder.
-  base: process.env.DOCS_BASE || '/',
+  base,
   lang: 'en-US',
   title: 'TagCache',
   description: 'A fast in-memory cache server with tag-based invalidation, a Redis-compatible port, clustering and client libraries in ten languages.',
@@ -15,7 +17,7 @@ export default defineConfig({
   lastUpdated: true,
   appearance: 'dark',
   head: [
-    ['link', { rel: 'icon', type: 'image/png', href: '/logo.png' }],
+    ['link', { rel: 'icon', type: 'image/png', href: `${base}logo.png` }],
     ['meta', { name: 'theme-color', content: '#050d0a' }],
   ],
   markdown: {
@@ -92,6 +94,7 @@ export default defineConfig({
           { text: 'AI agents (MCP)', link: '/guide/mcp' },
           { text: 'Benchmarks', link: '/benchmarks' },
           { text: 'Development', link: '/guide/development' },
+          { text: 'Releasing', link: '/guide/releasing' },
         ],
       },
     ],

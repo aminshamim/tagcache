@@ -9,7 +9,7 @@ import { withBase } from 'vitepress'
     <img class="bg" :src="withBase('/img/hero-bg.webp')" alt="" />
     <div class="wrap">
       <div class="copy">
-        <p class="badge">Version 1.0.8 · Open source · Written in Rust</p>
+        <p class="badge">Open source · MIT license · Written in Rust</p>
         <h1>Clear related cache with <em>one tag.</em></h1>
         <p class="lead">
           TagCache is a fast in-memory cache server. Put tags on your keys, then remove a whole group in a single call.
