@@ -19,14 +19,28 @@ sign=(gpg --batch --yes ${key:+--local-user "$key"})
 
 pool="$out/pool/main/t/tagcache"
 mkdir -p "$pool"
-# Only the versioned files (tagcache_1.1.0_amd64.deb); the tagcache-linux-*.deb files are copies of them
-cp "$debs"/tagcache_*.deb "$pool/"
+# Only the versioned files (tagcache_1.1.0_amd64.deb); the tagcache-linux-*.deb files are copies of them.
+# A file that is not a readable package (some old releases have one) is left out instead of
+# stopping the whole repository from being published.
+count=0
+for deb in "$debs"/tagcache_*.deb; do
+  if dpkg-deb --field "$deb" Package >/dev/null 2>&1; then
+    cp "$deb" "$pool/"
+    count=$((count + 1))
+  else
+    echo "::warning::Skipping $(basename "$deb"): not a valid .deb file"
+  fi
+done
+if [ "$count" -eq 0 ]; then
+  echo "No valid .deb files in $debs" >&2
+  exit 1
+fi
 
 cd "$out"
 for arch in amd64 arm64; do
   dir="dists/stable/main/binary-$arch"
   mkdir -p "$dir"
-  dpkg-scanpackages --arch "$arch" --multiversion pool > "$dir/Packages" 2>/dev/null
+  dpkg-scanpackages --arch "$arch" --multiversion pool > "$dir/Packages"
   gzip -9 --keep --force --no-name "$dir/Packages"
   echo "$arch: $(grep -c '^Package:' "$dir/Packages" || true) package(s)"
 done
