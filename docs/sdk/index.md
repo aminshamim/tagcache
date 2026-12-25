@@ -7,7 +7,7 @@ server's [HTTP JSON API](../reference/http-api.md).
 | Language | Guide | Package name | Notes |
 |---|---|---|---|
 | Python | [Python](python.md) | `tagcache-client` (import `tagcache`) | Standard library only |
-| JavaScript / TypeScript | [JavaScript](javascript.md) | `tagcache` | No runtime dependencies; Node 18+, browsers, Deno, Bun |
+| JavaScript / TypeScript | [JavaScript](javascript.md) | `tagcache-client` | No runtime dependencies; Node 18+, browsers, Deno, Bun |
 | Rust | [Rust](rust.md) | `tagcache-client` | Async, on `reqwest` |
 | Go | [Go](go.md) | `github.com/aminshamim/tagcache/sdk/go` | Standard library only |
 | .NET and ASP.NET Core | [.NET](dotnet.md) | `TagCache.Client`, `TagCache.AspNetCore` | Dependency injection and `IDistributedCache` |
@@ -17,10 +17,10 @@ server's [HTTP JSON API](../reference/http-api.md).
 | Swift | [Swift](swift.md) | `TagCache` | `async`/`await` on URLSession |
 | Mojo | [Mojo](mojo.md) | `tagcache` | A Mojo API over the Python client |
 
-::: warning Not on the package registries yet
-None of these are published to npm, PyPI, crates.io, NuGet, Maven Central or Packagist yet. Install
-them from the repository, as each guide describes. Until they are published, a package with one of
-these names on a public registry is not this project. `tagcache` on PyPI, for one, is an unrelated library.
+::: warning Only the JavaScript client is on a package registry
+The JavaScript client is on npm as `tagcache-client`. The others are not published to PyPI, crates.io,
+NuGet, Maven Central or Packagist yet: install them from the repository, as each guide describes. Until
+they are published, a package with one of these names on a public registry is not this project. `tagcache` on PyPI, for one, is an unrelated library.
 :::
 
 ## The same API everywhere

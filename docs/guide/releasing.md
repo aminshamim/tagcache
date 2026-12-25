@@ -60,7 +60,7 @@ Run workflow) with a tick box per registry. Bump the version in the library's ow
 
 | Registry | Library | Setup |
 |---|---|---|
-| npm | `sdk/javascript` | Secret `NPM_TOKEN` (an automation token) |
+| npm (`tagcache-client`) | `sdk/javascript` | Secret `NPM_TOKEN`. npm requires two-factor approval to publish, so in practice run `npm publish --access public` in `sdk/javascript` and approve it in the browser |
 | PyPI | `sdk/python` | No secret. On PyPI, add a "trusted publisher" for this repository, workflow `publish-sdks.yml`, environment `pypi` |
 | crates.io | `sdk/rust` | Secret `CARGO_REGISTRY_TOKEN` |
 | NuGet | `sdk/dotnet` | Secret `NUGET_API_KEY` |

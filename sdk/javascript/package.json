@@ -1,6 +1,6 @@
 {
-  "name": "tagcache",
-  "version": "1.0.8",
+  "name": "tagcache-client",
+  "version": "1.1.0",
   "description": "Client for TagCache, the in-memory cache with tag-based invalidation",
   "license": "MIT",
   "author": "Md Aminul Islam Sarker",

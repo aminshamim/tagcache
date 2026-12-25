@@ -6,7 +6,7 @@ Each talks to the server's HTTP JSON API (default `http://127.0.0.1:8888`).
 | Language | Folder | Package name |
 |---|---|---|
 | Rust | [`rust/`](rust) | `tagcache-client` |
-| JavaScript / TypeScript | [`javascript/`](javascript) | `tagcache` |
+| JavaScript / TypeScript | [`javascript/`](javascript) | `tagcache-client` |
 | Python | [`python/`](python) | `tagcache-client` (import `tagcache`) |
 | Go | [`go/`](go) | `github.com/aminshamim/tagcache/sdk/go` |
 | .NET | [`dotnet/`](dotnet) | `TagCache.Client` |
@@ -16,8 +16,8 @@ Each talks to the server's HTTP JSON API (default `http://127.0.0.1:8888`).
 | Swift | [`swift/`](swift) | `TagCache` |
 | Mojo | [`mojo/`](mojo) | `tagcache` |
 
-**None of these are published to a package registry yet.** Install them from this repository, as each
-folder's README describes. The names above are the ones they will be published under; until then a
+**Only the JavaScript client is published** (npm, `tagcache-client`). Install the others from this
+repository, as each folder's README describes. The names above are the ones they will be published under; until then a
 package with one of these names on a public registry is not this project (`tagcache` on PyPI, for
 one, is an unrelated library).
 

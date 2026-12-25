@@ -6,23 +6,16 @@ runs on Node.js 18+, Deno, Bun and in browsers. Written in TypeScript; types inc
 
 ## Install
 
-Not on npm yet. Until it is, install from a checkout of the repository:
-
 ```bash
-cd tagcache/sdk/javascript && npm install && npm run build
-npm install /path/to/tagcache/sdk/javascript   # in your project
+npm install tagcache-client
 ```
 
-Once published:
-
-```bash
-npm install tagcache
-```
+The package is [`tagcache-client` on npm](https://www.npmjs.com/package/tagcache-client).
 
 ## Quickstart
 
 ```ts
-import { TagCache } from "tagcache";
+import { TagCache } from "tagcache-client";
 
 const cache = new TagCache({ url: "http://127.0.0.1:8888", username: "admin", password: "password" });
 
@@ -110,7 +103,7 @@ Everything the client throws for a failed request extends `TagCacheError`:
 A missing key is never an error: `get` resolves to `null`, `delete` to `false`.
 
 ```ts
-import { TagCache, TagCacheError, InvalidRequestError } from "tagcache";
+import { TagCache, TagCacheError, InvalidRequestError } from "tagcache-client";
 
 try {
   await cache.increment("page:views");
