@@ -15,6 +15,8 @@ export default defineConfig({
       '/get': { target: 'http://127.0.0.1:8888', changeOrigin: true },
       '/keys': { target: 'http://127.0.0.1:8888', changeOrigin: true },
       '/search': { target: 'http://127.0.0.1:8888', changeOrigin: true },
+      '/cluster': { target: 'http://127.0.0.1:8888', changeOrigin: true },
+      '/config': { target: 'http://127.0.0.1:8888', changeOrigin: true },
       '/invalidate': { target: 'http://127.0.0.1:8888', changeOrigin: true },
       '/flush': { target: 'http://127.0.0.1:8888', changeOrigin: true },
       '/health': { target: 'http://127.0.0.1:8888', changeOrigin: true },

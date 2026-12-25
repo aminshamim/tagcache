@@ -40,7 +40,7 @@ echo str_repeat("=", 50) . "\n\n";
 // Check environment
 info("Checking environment...");
 
-$httpUrl = $_ENV['TAGCACHE_HTTP_URL'] ?? 'http://localhost:8080';
+$httpUrl = $_ENV['TAGCACHE_HTTP_URL'] ?? 'http://localhost:8888';
 $tcpHost = $_ENV['TAGCACHE_TCP_HOST'] ?? 'localhost';
 $tcpPort = (int)($_ENV['TAGCACHE_TCP_PORT'] ?? 1984);
 

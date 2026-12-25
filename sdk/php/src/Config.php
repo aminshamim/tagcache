@@ -20,7 +20,7 @@ use RuntimeException;
         $options = [
             'mode' => $getEnvValue('TAGCACHE_MODE', 'http'),
             'http' => [
-                'base_url' => $getEnvValue('TAGCACHE_HTTP_URL', 'http://localhost:8080'),
+                'base_url' => $getEnvValue('TAGCACHE_HTTP_URL', 'http://localhost:8888'),
                 'timeout_ms' => (int)$getEnvValue('TAGCACHE_HTTP_TIMEOUT', 5000),
             ],
             'tcp' => [
@@ -64,7 +64,7 @@ final class Config
         // HTTP configuration with production defaults
         $httpBase = $options['http'] ?? [];
         $this->http = [
-            'base_url' => $httpBase['base_url'] ?? $options['base_url'] ?? 'http://localhost:8080',
+            'base_url' => $httpBase['base_url'] ?? $options['base_url'] ?? 'http://localhost:8888',
             'timeout_ms' => (int)($httpBase['timeout_ms'] ?? $options['timeout_ms'] ?? 5000),
             'max_retries' => (int)($httpBase['max_retries'] ?? $options['max_retries'] ?? 3),
             'retry_delay_ms' => (int)($httpBase['retry_delay_ms'] ?? $options['retry_delay_ms'] ?? 200),
@@ -92,16 +92,16 @@ final class Config
             'persistent' => $tcpBase['persistent'] ?? true,
         ];
 
-        // Authentication with credential.txt integration
+        // Authentication: explicit options, then TAGCACHE_USERNAME / TAGCACHE_PASSWORD, then a legacy credential.txt
         $authBase = $options['auth'] ?? [];
         $this->auth = [
             'token' => $authBase['token'] ?? $options['token'] ?? '',
             'username' => (!empty($authBase['username'])) ? $authBase['username']
                         : ((!empty($options['username'])) ? $options['username']
-                        : ($credentials['username'] ?? '')),
+                        : ((getenv('TAGCACHE_USERNAME') ?: null) ?? $credentials['username'] ?? '')),
             'password' => (!empty($authBase['password'])) ? $authBase['password']
                         : ((!empty($options['password'])) ? $options['password']
-                        : ($credentials['password'] ?? '')),
+                        : ((getenv('TAGCACHE_PASSWORD') ?: null) ?? $credentials['password'] ?? '')),
             'auto_login' => $authBase['auto_login'] ?? true,
         ];
 
@@ -111,6 +111,9 @@ final class Config
         $this->cache = [
             'default_ttl_ms' => $defaultTtl !== null ? (int)$defaultTtl : null,
             'max_ttl_ms' => (int)($cacheBase['max_ttl_ms'] ?? $options['max_ttl_ms'] ?? 86400000), // 24 hours max
+            // Classes that values read from the cache may be unserialized into: false = none (objects come
+            // back as __PHP_Incomplete_Class), a list of class names, or true = any class (unsafe)
+            'allowed_classes' => $cacheBase['allowed_classes'] ?? $options['allowed_classes'] ?? false,
         ];
     }
 
@@ -180,7 +183,7 @@ final class Config
         $options = [
             'mode' => $getEnvValue('TAGCACHE_MODE', 'auto'),
             'http' => [
-                'base_url' => $getEnvValue('TAGCACHE_HTTP_URL', 'http://localhost:8080'),
+                'base_url' => $getEnvValue('TAGCACHE_HTTP_URL', 'http://localhost:8888'),
                 'timeout_ms' => (int)$getEnvValue('TAGCACHE_HTTP_TIMEOUT', 5000),
                 'serializer' => $getEnvValue('TAGCACHE_SERIALIZER', 'igbinary'),
                 'auto_serialize' => filter_var($getEnvValue('TAGCACHE_AUTO_SERIALIZE', true), FILTER_VALIDATE_BOOLEAN),

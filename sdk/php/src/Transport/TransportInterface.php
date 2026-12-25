@@ -39,7 +39,7 @@ interface TransportInterface
     
     /**
      * @param array<string, mixed> $params
-     * @return array<string, mixed>
+     * @return array<int|string, mixed>
      */
     public function search(array $params): array;
     

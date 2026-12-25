@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+# OpenRC service for TagCache (Alpine Linux). Shipped in the musl archives as `tagcache.initd`.
+# Install: copy to /etc/init.d/tagcache, then `rc-update add tagcache default`.
+
+name="TagCache"
+description="TagCache server"
+
+command="/usr/local/bin/tagcache"
+command_args="server"
+command_user="tagcache:tagcache"
+command_background="yes"
+pidfile="/run/tagcache.pid"
+directory="/var/lib/tagcache"
+output_log="/var/log/tagcache/tagcache.log"
+error_log="/var/log/tagcache/tagcache.log"
+
+# Settings live in this file (created with defaults on first start)
+export TAGCACHE_CONFIG="/var/lib/tagcache/tagcache.conf"
+
+depend() {
+	need net
+	after firewall
+}
+
+start_pre() {
+	checkpath --directory --owner tagcache:tagcache --mode 0755 /var/lib/tagcache /var/log/tagcache
+}

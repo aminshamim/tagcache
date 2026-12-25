@@ -1,328 +1,292 @@
 name: Release
 
+# A release is cut from the version in Cargo.toml.
+#   - Push to main: if no release exists yet for that version, build and publish it.
+#     So to release, bump `version` in Cargo.toml (and VERSION) and merge.
+#   - Push a tag vX.Y.Z, or run manually: always build and publish that version.
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to release'
-        required: true
-        type: string
 
 permissions:
-  contents: write
-  actions: read
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
 
 jobs:
-  create-release:
+  plan:
+    name: Decide whether to release
     runs-on: ubuntu-latest
     outputs:
-      version: ${{ steps.get_version.outputs.version }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      release: ${{ steps.plan.outputs.release }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        
-      - name: Get version from tag
-        id: get_version
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
-          else
-            echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          fi
-      
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.get_version.outputs.version }}
-          name: TagCache ${{ steps.get_version.outputs.version }}
-          body: |
-            ## TagCache ${{ steps.get_version.outputs.version }}
-            
-            ### 📦 Installation
-            
-            #### 🍺 Homebrew (macOS/Linux) - Recommended
-            ```bash
-            brew tap aminshamim/tap
-            brew install tagcache
-            ```
-            
-            #### 📥 Direct Download
-            Choose your platform:
-            
-            | Platform | Architecture | Download Link |
-            |----------|-------------|---------------|
-            | **macOS** | Intel (x86_64) | [tagcache-macos-x86_64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache-macos-x86_64.tar.gz) |
-            | **macOS** | Apple Silicon (ARM64) | [tagcache-macos-arm64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache-macos-arm64.tar.gz) |
-            | **Linux** | x86_64 | [tagcache-linux-x86_64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache-linux-x86_64.tar.gz) |
-            | **Linux** | ARM64 | [tagcache-linux-arm64.tar.gz](https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache-linux-arm64.tar.gz) |
-            | **Windows** | x86_64 | [tagcache-windows-x86_64.zip](https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache-windows-x86_64.zip) |
-            
-            #### 🐧 Package Managers
-            ```bash
-            # Debian/Ubuntu
-            wget https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache_${{ steps.get_version.outputs.version }}_amd64.deb
-            sudo dpkg -i tagcache_${{ steps.get_version.outputs.version }}_amd64.deb
-            
-            # RHEL/CentOS/Fedora  
-            wget https://github.com/${{ github.repository }}/releases/download/${{ steps.get_version.outputs.version }}/tagcache-${{ steps.get_version.outputs.version }}-1.x86_64.rpm
-            sudo rpm -ivh tagcache-${{ steps.get_version.outputs.version }}-1.x86_64.rpm
-            ```
-            
-            ### ✨ What's New
-            
-            - 🚀 **Both binaries included**: `tagcache` (server) and `bench_tcp` (benchmark tool)
-            - 🌍 **Cross-platform support**: macOS (Intel + Apple Silicon), Linux (x86_64 + ARM64), Windows
-            - 📦 **Multiple formats**: Binary tarballs, Debian packages, RPM packages
-            - 🔧 **Easy installation**: Homebrew, package managers, or direct download
-            
-            ### 🚀 Quick Start
-            ```bash
-            # After installation
-            tagcache --version
-            bench_tcp --help
-            tagcache server
-            ```
-            
-            **Note**: All downloads include both `tagcache` and `bench_tcp` binaries.
-          draft: false
-          prerelease: false
+      - uses: actions/checkout@v4
+      - id: plan
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          tag="v$version"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
+            exit 1
+          fi
+          release=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF_TYPE" = branch ] \
+             && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            release=false
+            echo "::notice::Release $tag already exists. Bump the version in Cargo.toml to publish a new one."
+          fi
+          { echo "version=$version"; echo "tag=$tag"; echo "release=$release"; } >> "$GITHUB_OUTPUT"
+
+  dashboard:
+    name: Build dashboard
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm run build
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard
+          path: app/dist
+          if-no-files-found: error
+
+  test:
+    name: Test
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test --locked
 
   build:
-    needs: create-release
+    name: Build ${{ matrix.name }}
+    needs: [plan, dashboard, test]
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Linux x86_64
-          - target: x86_64-unknown-linux-gnu
-            os: ubuntu-20.04
-            name: tagcache-linux-x86_64
-            cross: false
-          - target: x86_64-unknown-linux-musl
-            os: ubuntu-20.04
-            name: tagcache-linux-x86_64-musl
-            cross: true
-          # Linux ARM64
-          - target: aarch64-unknown-linux-gnu
-            os: ubuntu-20.04
-            name: tagcache-linux-arm64
-            cross: true
-          - target: aarch64-unknown-linux-musl
-            os: ubuntu-20.04
-            name: tagcache-linux-arm64-musl
-            cross: true
-          # macOS Intel
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            name: tagcache-macos-x86_64
-            cross: false
-          # macOS ARM (M1/M2)
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            name: tagcache-macos-arm64
-            cross: false
-          # Windows
-          - target: x86_64-pc-windows-msvc
-            os: windows-latest
-            name: tagcache-windows-x86_64.exe
-            cross: false
-
+          # ubuntu-22.04 keeps the glibc requirement low (2.35). `packages` also builds the .deb and .rpm.
+          - { name: linux-x86_64,      target: x86_64-unknown-linux-gnu,   os: ubuntu-22.04,     packages: true, deb: amd64, rpm: x86_64 }
+          - { name: linux-arm64,       target: aarch64-unknown-linux-gnu,  os: ubuntu-22.04-arm, packages: true, deb: arm64, rpm: aarch64 }
+          - { name: linux-x86_64-musl, target: x86_64-unknown-linux-musl,  os: ubuntu-22.04,     musl: true }
+          - { name: linux-arm64-musl,  target: aarch64-unknown-linux-musl, os: ubuntu-22.04-arm, musl: true }
+          - { name: macos-x86_64,      target: x86_64-apple-darwin,        os: macos-15-intel }
+          - { name: macos-arm64,       target: aarch64-apple-darwin,       os: macos-latest }
+          - { name: windows-x86_64,    target: x86_64-pc-windows-msvc,     os: windows-latest }
     runs-on: ${{ matrix.os }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
+          name: dashboard
+          path: app/dist
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
           targets: ${{ matrix.target }}
-
-      - name: Install cross
-        if: matrix.cross
-        run: |
-          cargo install cross --git https://github.com/cross-rs/cross
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          node-version: '18'
+          key: ${{ matrix.target }}
+      - name: Install musl tools
+        if: matrix.musl
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }}
 
-      - name: Install frontend dependencies
+      - name: Strip debug symbols
+        if: runner.os != 'Windows'
+        run: strip target/${{ matrix.target }}/release/tagcache target/${{ matrix.target }}/release/bench_tcp
+
+      - name: Check the binary runs
+        shell: bash
+        run: target/${{ matrix.target }}/release/tagcache --version
+
+      - name: Package (tar.gz)
+        if: runner.os != 'Windows'
         run: |
-          cd app
-          pnpm install --no-frozen-lockfile
+          mkdir -p dist
+          if [ "${{ matrix.musl }}" = true ]; then
+            # The static (musl) archives are what Alpine uses, so they also carry the OpenRC service file
+            tar czf dist/tagcache-${{ matrix.name }}.tar.gz -C target/${{ matrix.target }}/release tagcache bench_tcp \
+              -C "$GITHUB_WORKSPACE/packaging/openrc" tagcache.initd
+          else
+            tar czf dist/tagcache-${{ matrix.name }}.tar.gz -C target/${{ matrix.target }}/release tagcache bench_tcp
+          fi
 
-      - name: Build frontend
+      - name: Package (zip)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          cd app  
-          pnpm build
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Compress-Archive -Path target/${{ matrix.target }}/release/tagcache.exe, target/${{ matrix.target }}/release/bench_tcp.exe -DestinationPath dist/tagcache-${{ matrix.name }}.zip
 
-      - name: Cache cargo registry
-        uses: actions/cache@v3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-cargo-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Build with cross
-        if: matrix.cross
-        run: cross build --release --target ${{ matrix.target }} --features embed-ui
-
-      - name: Build native
-        if: ${{ !matrix.cross }}
-        run: cargo build --release --target ${{ matrix.target }} --features embed-ui
-
-      - name: Package Unix
-        if: matrix.os != 'windows-latest'
-        run: |
-          cd target/${{ matrix.target }}/release
-          strip tagcache || true
-          strip bench_tcp || true
-          tar czf ../../../${{ matrix.name }}.tar.gz tagcache bench_tcp
-          cd ../../..
-
-      - name: Package Windows
-        if: matrix.os == 'windows-latest'
-        run: |
-          cd target/${{ matrix.target }}/release
-          7z a ../../../${{ matrix.name }}.zip tagcache.exe bench_tcp.exe
-          cd ../../..
-
-      - name: Upload Assets
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.create-release.outputs.version }}
-          files: |
-            ${{ matrix.name }}.tar.gz
-            ${{ matrix.name }}.zip
+      - name: Package (.deb and .rpm)
+        if: matrix.packages
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          cargo install --locked cargo-deb cargo-generate-rpm
+          cargo deb --no-build --no-strip --target ${{ matrix.target }} --output "dist/tagcache_${VERSION}_${{ matrix.deb }}.deb"
+          cargo generate-rpm --target ${{ matrix.target }} --output "dist/tagcache-${VERSION}-1.${{ matrix.rpm }}.rpm"
+          # The same files under names without a version, for .../releases/latest/download/ links
+          cp "dist/tagcache_${VERSION}_${{ matrix.deb }}.deb" "dist/tagcache-linux-${{ matrix.deb }}.deb"
+          cp "dist/tagcache-${VERSION}-1.${{ matrix.rpm }}.rpm" "dist/tagcache-linux-${{ matrix.rpm }}.rpm"
+          sudo dpkg -i "dist/tagcache-linux-${{ matrix.deb }}.deb" && tagcache --version
 
-  build-deb:
-    needs: create-release
-    runs-on: ubuntu-20.04
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '18'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
-
-      - name: Install frontend dependencies
-        run: |
-          cd app
-          pnpm install --no-frozen-lockfile
-
-      - name: Build frontend
-        run: |
-          cd app  
-          pnpm build
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo registry
-        uses: actions/cache@v3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ubuntu-cargo-deb-${{ hashFiles('**/Cargo.lock') }}
-
-      - name: Install cargo-deb
-        run: cargo install cargo-deb
-
-      - name: Build DEB package
-        run: cargo deb --target x86_64-unknown-linux-gnu --features embed-ui
-
-      - name: Find DEB file
-        id: find_deb
-        run: |
-          DEB_FILE=$(find target/debian -name "*.deb" | head -1)
-          echo "deb_file=$DEB_FILE" >> $GITHUB_OUTPUT
-          echo "deb_name=$(basename $DEB_FILE)" >> $GITHUB_OUTPUT
-
-      - name: Upload DEB Asset
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.create-release.outputs.version }}
-          files: ${{ steps.find_deb.outputs.deb_file }}
+          pattern: build-*
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Create the release and upload every file
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          NOTES: |
+            ## Install
 
-  build-rpm:
-    needs: create-release
-    runs-on: ubuntu-20.04
+            | | |
+            |---|---|
+            | **Homebrew** (macOS, Linux) | `brew install aminshamim/tap/tagcache` |
+            | **Docker** | `docker run -p 8888:8888 -p 6379:6379 ghcr.io/${{ github.repository }}:${{ needs.plan.outputs.version }}` |
+            | **Debian / Ubuntu** | download `tagcache-linux-amd64.deb` or `tagcache-linux-arm64.deb`, then `sudo apt install ./tagcache-linux-*.deb` |
+            | **Fedora / RHEL** | download `tagcache-linux-x86_64.rpm` or `tagcache-linux-aarch64.rpm`, then `sudo dnf install ./tagcache-linux-*.rpm` |
+            | **Alpine** | download `tagcache-linux-x86_64-musl.tar.gz` or `tagcache-linux-arm64-musl.tar.gz` (static binaries and an OpenRC service file) |
+            | **Anything else** | download the archive for your platform below; it holds `tagcache` and `bench_tcp` |
+
+            `SHA256SUMS` lists the checksum of every file. Documentation: https://github.com/${{ github.repository }}/tree/main/docs
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "TagCache $TAG" --notes "$NOTES" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+
+  docker:
+    name: Docker image (${{ matrix.arch }})
+    needs: [plan, publish]
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-22.04 }
+          - { arch: arm64, os: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '18'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
-
-      - name: Install frontend dependencies
-        run: |
-          cd app
-          pnpm install --no-frozen-lockfile
-
-      - name: Build frontend
-        run: |
-          cd app  
-          pnpm build
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Install cargo-generate-rpm
-        run: cargo install cargo-generate-rpm
-
-      - name: Build RPM package
-        run: |
-          cargo build --release --features embed-ui
-          cargo generate-rpm
-
-      - name: Find RPM file
-        id: find_rpm
-        run: |
-          RPM_FILE=$(find target/generate-rpm -name "*.rpm" | head -1)
-          echo "rpm_file=$RPM_FILE" >> $GITHUB_OUTPUT
-          echo "rpm_name=$(basename $RPM_FILE)" >> $GITHUB_OUTPUT
-
-      - name: Upload RPM Asset
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ needs.create-release.outputs.version }}
-          files: ${{ steps.find_rpm.outputs.rpm_file }}
+      - uses: actions/checkout@v4
+      - name: Sign in to ghcr.io
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and push
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:${{ needs.plan.outputs.version }}-${{ matrix.arch }}
+        run: |
+          docker build -t "$IMAGE" \
+            --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --label "org.opencontainers.image.version=${{ needs.plan.outputs.version }}" \
+            --label "org.opencontainers.image.licenses=MIT" .
+          docker run --rm "$IMAGE" --version
+          docker push "$IMAGE"
+
+  docker-manifest:
+    name: Docker image (multi-platform tags)
+    needs: [plan, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Sign in to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Tag the version and latest
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          docker buildx imagetools create -t "$IMAGE:$VERSION" -t "$IMAGE:latest" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+
+  homebrew:
+    name: Update Homebrew tap
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    env:
+      # A deploy key with write access to the tap repository only
+      TAP_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+      TAG: ${{ needs.plan.outputs.tag }}
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - name: Skip when no deploy key is configured
+        if: env.TAP_KEY == ''
+        run: echo "::warning::HOMEBREW_TAP_DEPLOY_KEY is not set, so the Homebrew tap was not updated. See docs/guide/releasing.md."
+      - uses: actions/checkout@v4
+        if: env.TAP_KEY != ''
+      - name: Write the formula and push it to the tap
+        if: env.TAP_KEY != ''
+        run: |
+          curl -fsSL -o SHA256SUMS "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/SHA256SUMS"
+          python3 scripts/homebrew-formula.py "$VERSION" SHA256SUMS < packaging/homebrew/tagcache.rb > tagcache.rb
+          ruby -c tagcache.rb
+
+          install -d -m 700 "$RUNNER_TEMP/ssh"
+          printf '%s\n' "$TAP_KEY" > "$RUNNER_TEMP/ssh/tap_key"
+          chmod 600 "$RUNNER_TEMP/ssh/tap_key"
+          # GitHub's published host key (https://api.github.com/meta), so the connection cannot be redirected
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$RUNNER_TEMP/ssh/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/ssh/tap_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o StrictHostKeyChecking=yes"
+
+          git clone "git@github.com:${GITHUB_REPOSITORY_OWNER}/homebrew-tap.git" tap
+          mkdir -p tap/Formula && cp tagcache.rb tap/Formula/tagcache.rb
+          cd tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/tagcache.rb
+          git diff --cached --quiet || git commit -m "tagcache $VERSION"
+          git push
+          rm -f "$RUNNER_TEMP/ssh/tap_key"

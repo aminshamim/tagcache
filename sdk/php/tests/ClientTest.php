@@ -22,7 +22,7 @@ class ClientTest extends TestCase
         $this->config = new Config([
             'mode' => 'http',
             'http' => [
-                'base_url' => 'http://localhost:8080',
+                'base_url' => 'http://localhost:8888',
                 'timeout_ms' => 5000,
             ],
             'auth' => [

@@ -11,7 +11,7 @@ echo "=== TagCache PHP SDK - Comprehensive Feature Test ===\n\n";
 $config = new Config([
     'mode' => 'http',
     'http' => [
-        'base_url' => 'http://localhost:8080',
+        'base_url' => 'http://localhost:8888',
         'timeout_ms' => 10000,
         'retries' => 3,
     ]
@@ -41,7 +41,7 @@ $client = new Client($config);
 
 // 1. Authentication Test
 $loginSuccess = runTest('Authentication', function() use ($client) {
-    return $client->login('umF6zQOspeAWvyZF', 'hmH4KJP1PT9oQIGBpkpLdrgu');
+    return $client->login('admin', 'password');
 });
 
 if (!$loginSuccess) {

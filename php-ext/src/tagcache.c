@@ -112,26 +112,31 @@ ZEND_END_ARG_INFO()
 
 // ... (other arginfo omitted for brevity)
 
-static void tc_client_dtor(zend_resource *res) {
-    tc_client_handle *h = (tc_client_handle*)res->ptr;
+// Closes every connection and frees the handle. `mutexes`: the handle came from tagcache_create(), which initialises them.
+static void tc_handle_free(tc_client_handle *h, bool mutexes) {
     if (!h) return;
     if (h->pool) {
         for (int i=0;i<h->pool_len;i++) {
             if (h->pool[i].fd>=0) close(h->pool[i].fd);
-            // Cleanup per-connection mutexes
-            pthread_mutex_destroy(&h->pool[i].conn_mutex);
-            pthread_mutex_destroy(&h->pool[i].pipeline_mutex);
+            if (mutexes) {
+                pthread_mutex_destroy(&h->pool[i].conn_mutex);
+                pthread_mutex_destroy(&h->pool[i].pipeline_mutex);
+            }
         }
         efree(h->pool);
     }
-    
-    // Cleanup thread safety primitives
-    pthread_mutex_destroy(&h->pool_mutex);
-    pthread_mutex_destroy(&h->async_mutex);
-    
+    if (mutexes) {
+        pthread_mutex_destroy(&h->pool_mutex);
+        pthread_mutex_destroy(&h->async_mutex);
+    }
     if (h->cfg.host) efree(h->cfg.host);
     if (h->cfg.http_base) efree(h->cfg.http_base);
+    if (h->cfg.auth_cmd) efree(h->cfg.auth_cmd);
     efree(h);
+}
+
+static void tc_client_dtor(zend_resource *res) {
+    tc_handle_free((tc_client_handle*)res->ptr, true);
 }
 
 // Clock helper
@@ -177,6 +182,62 @@ static int tc_tcp_connect_raw(const char *host, int port, int timeout_ms) {
         int one=1; setsockopt(saved, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
     }
     return saved;
+}
+
+// Reads the "username" / "password" options into the AUTH line sent on every new connection.
+static void tc_cfg_set_auth(tc_client_config *cfg, zval *options) {
+    zval *user = zend_hash_str_find(Z_ARRVAL_P(options), "username", sizeof("username")-1);
+    zval *pass = zend_hash_str_find(Z_ARRVAL_P(options), "password", sizeof("password")-1);
+    if (!pass || Z_TYPE_P(pass)!=IS_STRING || Z_STRLEN_P(pass)==0) return;
+    smart_str line = {0};
+    smart_str_appends(&line, "AUTH\t");
+    if (user && Z_TYPE_P(user)==IS_STRING && Z_STRLEN_P(user)>0) { smart_str_append(&line, Z_STR_P(user)); smart_str_appendc(&line, '\t'); }
+    smart_str_append(&line, Z_STR_P(pass));
+    // Control characters would break the line protocol (or smuggle a second command)
+    for (size_t i = 5; i < ZSTR_LEN(line.s); i++) {
+        unsigned char ch = (unsigned char)ZSTR_VAL(line.s)[i];
+        if (ch < 0x20 && !(ch == '\t' && user && i == 5 + Z_STRLEN_P(user))) {
+            php_error_docref(NULL, E_WARNING, "username/password must not contain control characters; connecting without AUTH");
+            smart_str_free(&line);
+            return;
+        }
+    }
+    smart_str_appendc(&line, '\n');
+    cfg->auth_cmd_len = ZSTR_LEN(line.s);
+    cfg->auth_cmd = estrndup(ZSTR_VAL(line.s), ZSTR_LEN(line.s));
+    smart_str_free(&line);
+}
+
+// Connects, applies the I/O timeout, and authenticates when credentials are configured.
+// The AUTH round trip happens once per connection, so commands carry no extra cost.
+static int tc_connect(tc_client_config *cfg, int connect_timeout_ms) {
+    int fd = tc_tcp_connect_raw(cfg->host, cfg->port, connect_timeout_ms);
+    if (fd < 0) return -1;
+    if (cfg->timeout_ms > 0) { // without this a silent server blocks the PHP worker forever
+        struct timeval tv; tv.tv_sec = cfg->timeout_ms/1000; tv.tv_usec = (cfg->timeout_ms%1000)*1000;
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    }
+    if (!cfg->auth_cmd) return fd;
+    size_t off = 0;
+    while (off < cfg->auth_cmd_len) {
+        ssize_t w = send(fd, cfg->auth_cmd + off, cfg->auth_cmd_len - off, 0);
+        if (w <= 0) { close(fd); return -1; }
+        off += (size_t)w;
+    }
+    char reply[64]; size_t n = 0;
+    while (n < sizeof(reply)-1) { // cold path: one short line, read byte by byte so nothing is over-read
+        if (recv(fd, reply+n, 1, 0) != 1) { close(fd); return -1; }
+        if (reply[n] == '\n') break;
+        n++;
+    }
+    reply[n] = '\0';
+    if (strncmp(reply, "ERR invalid_credentials", 23) == 0) {
+        php_error_docref(NULL, E_WARNING, "TagCache authentication failed: invalid credentials");
+        close(fd);
+        return -1;
+    }
+    return fd; // "OK", or "ERR unknown_command" from a server that predates AUTH and needs none
 }
 
 // Setup keep-alive with configuration
@@ -252,7 +313,7 @@ static tc_tcp_conn *tc_get_conn(tc_client_handle *h) {
         
         // AGGRESSIVE OPTIMIZATION 5: Reduced timeout for fast recovery
         int fast_timeout = h->cfg.connect_timeout_ms / 2; // Half normal timeout
-        int fd = tc_tcp_connect_raw(h->cfg.host, h->cfg.port, fast_timeout);
+        int fd = tc_connect(&h->cfg, fast_timeout);
         
         if (fd >= 0) {
             // Setup keep-alive if enabled
@@ -384,7 +445,7 @@ static int tc_build_put_cmd(tc_tcp_conn *c, const char *key, size_t key_len,
         int n = fast_ltoa(ttl, p);
         p += n;
     } else {
-        *p++ = '0';
+        *p++ = '-'; // no TTL ("0" would expire the entry immediately)
     }
     *p++ = '\t';
     
@@ -1054,7 +1115,7 @@ PHP_FUNCTION(tagcache_create) {
     h->cfg.mode = TC_MODE_TCP;
     h->cfg.host = estrdup("127.0.0.1");
     h->cfg.port = 1984;
-    h->cfg.http_base = estrdup("http://127.0.0.1:8080");
+    h->cfg.http_base = estrdup("http://127.0.0.1:8888");
     h->cfg.timeout_ms = 5000;
     h->cfg.connect_timeout_ms = 3000;
     h->cfg.pool_size = 8;
@@ -1070,6 +1131,7 @@ PHP_FUNCTION(tagcache_create) {
 
     if (options) {
         zval *z;
+        tc_cfg_set_auth(&h->cfg, options);
         if ((z = zend_hash_str_find(Z_ARRVAL_P(options), "mode", sizeof("mode")-1)) && Z_TYPE_P(z)==IS_STRING) {
             if (zend_string_equals_literal_ci(Z_STR_P(z), "http")) h->cfg.mode = TC_MODE_HTTP;
             else if (zend_string_equals_literal_ci(Z_STR_P(z), "auto")) h->cfg.mode = TC_MODE_AUTO;
@@ -1138,7 +1200,7 @@ PHP_FUNCTION(tagcache_create) {
     for (int i = 0; i < h->pool_len; i++) {
         // Attempt connection with reduced timeout for faster startup
         int fast_timeout = h->cfg.connect_timeout_ms / 2;
-        h->pool[i].fd = tc_tcp_connect_raw(h->cfg.host, h->cfg.port, fast_timeout);
+        h->pool[i].fd = tc_connect(&h->cfg, fast_timeout);
         
         if (h->pool[i].fd >= 0) {
             // Setup keep-alive if enabled
@@ -1182,7 +1244,7 @@ PHP_FUNCTION(tagcache_create) {
     if (successful_connections < h->pool_len / 2) {
         for (int i = 0; i < h->pool_len; i++) {
             if (h->pool[i].fd < 0) { // Only retry failed connections
-                h->pool[i].fd = tc_tcp_connect_raw(h->cfg.host, h->cfg.port, h->cfg.connect_timeout_ms);
+                h->pool[i].fd = tc_connect(&h->cfg, h->cfg.connect_timeout_ms);
                 if (h->pool[i].fd >= 0) {
                     // Setup keep-alive if enabled
                     tc_setup_keep_alive(h->pool[i].fd, &h->cfg);
@@ -1242,7 +1304,29 @@ PHP_FUNCTION(tagcache_put) {
         smart_str_appends(&cmd, "-"); 
     }
     smart_str_appendc(&cmd,'\t');
-    smart_str_appends(&cmd, "-"); // no tags for now
+    {
+        bool any = false, bad_tag = false; zval *zt;
+        if (tags && Z_TYPE_P(tags)==IS_ARRAY) {
+            ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(tags), zt) {
+                zend_string *tag = zval_get_string(zt);
+                // A control character or comma in a tag would alter the command line (or smuggle a second command)
+                for (size_t i = 0; i < ZSTR_LEN(tag); i++) {
+                    unsigned char ch = (unsigned char)ZSTR_VAL(tag)[i];
+                    if (ch < 0x20 || ch == ',') { bad_tag = true; break; }
+                }
+                if (!bad_tag) { if (any) smart_str_appendc(&cmd, ','); smart_str_append(&cmd, tag); any = true; }
+                zend_string_release(tag);
+                if (bad_tag) break;
+            } ZEND_HASH_FOREACH_END();
+        }
+        if (bad_tag) {
+            php_error_docref(NULL, E_WARNING, "tags must not contain control characters or commas");
+            smart_str_free(&cmd);
+            if (sval.s) smart_str_free(&sval);
+            RETURN_FALSE;
+        }
+        if (!any) smart_str_appendc(&cmd, '-');
+    }
     smart_str_appendc(&cmd,'\t'); 
     if (val_ptr && val_len) smart_str_appendl(&cmd, val_ptr, val_len); 
     smart_str_appendc(&cmd,'\n'); 
@@ -1611,9 +1695,10 @@ PHP_METHOD(TagCache, create) {
     zval rv; zval params[1]; int param_count=0; if (options) { ZVAL_COPY(&params[0], options); param_count=1; }
     // Directly reuse tagcache_create internal code (duplicated minimal for speed)
     tc_client_handle *h = ecalloc(1, sizeof(tc_client_handle));
-    h->cfg.mode = TC_MODE_TCP; h->cfg.host = estrdup("127.0.0.1"); h->cfg.port=1984; h->cfg.http_base=estrdup("http://127.0.0.1:8080"); h->cfg.timeout_ms=5000; h->cfg.connect_timeout_ms=3000; h->cfg.pool_size=8; h->cfg.serializer=TC_SERIALIZE_PHP;
+    h->cfg.mode = TC_MODE_TCP; h->cfg.host = estrdup("127.0.0.1"); h->cfg.port=1984; h->cfg.http_base=estrdup("http://127.0.0.1:8888"); h->cfg.timeout_ms=5000; h->cfg.connect_timeout_ms=3000; h->cfg.pool_size=8; h->cfg.serializer=TC_SERIALIZE_PHP;
     if (options) {
         zval *z;
+        tc_cfg_set_auth(&h->cfg, options);
         if ((z=zend_hash_str_find(Z_ARRVAL_P(options), "mode", sizeof("mode")-1))) {
             if (Z_TYPE_P(z)==IS_STRING) {
                 if (zend_string_equals_literal_ci(Z_STR_P(z), "http")) h->cfg.mode=TC_MODE_HTTP; else if (zend_string_equals_literal_ci(Z_STR_P(z), "auto")) h->cfg.mode=TC_MODE_AUTO; else h->cfg.mode=TC_MODE_TCP;
@@ -1641,7 +1726,7 @@ PHP_METHOD(TagCache, create) {
     }
     h->pool_len = h->cfg.pool_size; h->pool = ecalloc(h->pool_len, sizeof(tc_tcp_conn));
     for(int i=0;i<h->pool_len;i++){
-        h->pool[i].fd = tc_tcp_connect_raw(h->cfg.host, h->cfg.port, h->cfg.connect_timeout_ms);
+        h->pool[i].fd = tc_connect(&h->cfg, h->cfg.connect_timeout_ms);
         if (h->pool[i].fd>=0) { 
             // Setup keep-alive if enabled
             tc_setup_keep_alive(h->pool[i].fd, &h->cfg);
@@ -1866,12 +1951,7 @@ PHP_METHOD(TagCache, searchAll) {
 PHP_METHOD(TagCache, close) {
     tagcache_obj_wrapper *ow = php_tagcache_obj_fetch(Z_OBJ_P(getThis())); if(!ow->h) RETURN_NULL();
     // free underlying handle
-    if (ow->h) {
-        if (ow->h->pool) { for(int i=0;i<ow->h->pool_len;i++){ if (ow->h->pool[i].fd>=0) close(ow->h->pool[i].fd); } efree(ow->h->pool); }
-        if (ow->h->cfg.host) efree(ow->h->cfg.host);
-        if (ow->h->cfg.http_base) efree(ow->h->cfg.http_base);
-        efree(ow->h); ow->h=NULL;
-    }
+    tc_handle_free(ow->h, false); ow->h=NULL;
     RETURN_NULL();
 }
 
@@ -1882,12 +1962,19 @@ PHP_METHOD(TagCache, close) {
 static inline tagcache_obj_wrapper *php_tagcache_obj_fetch(zend_object *obj) {
     return (tagcache_obj_wrapper*)((char*)(obj) - XtOffsetOf(tagcache_obj_wrapper, std));
 }
+static zend_object_handlers tagcache_obj_handlers;
+// Runs when the object is destroyed: closes its connections even if close() was never called.
+static void tagcache_obj_free(zend_object *obj) {
+    tagcache_obj_wrapper *ow = php_tagcache_obj_fetch(obj);
+    tc_handle_free(ow->h, false); ow->h = NULL;
+    zend_object_std_dtor(obj);
+}
 static zend_object *tagcache_obj_create(zend_class_entry *ce) {
     tagcache_obj_wrapper *obj = zend_object_alloc(sizeof(tagcache_obj_wrapper), ce);
     obj->h = NULL;
     zend_object_std_init(&obj->std, ce);
     object_properties_init(&obj->std, ce);
-    obj->std.handlers = zend_get_std_object_handlers();
+    obj->std.handlers = &tagcache_obj_handlers;
     return &obj->std;
 }
 
@@ -1971,6 +2058,10 @@ PHP_MINIT_FUNCTION(tagcache) {
     zend_class_entry ce; INIT_CLASS_ENTRY(ce, "TagCache", tagcache_class_methods);
     tagcache_ce = zend_register_internal_class(&ce);
     tagcache_ce->create_object = tagcache_obj_create;
+    memcpy(&tagcache_obj_handlers, zend_get_std_object_handlers(), sizeof(zend_object_handlers));
+    tagcache_obj_handlers.offset = XtOffsetOf(tagcache_obj_wrapper, std); // std is not the first member
+    tagcache_obj_handlers.free_obj = tagcache_obj_free;
+    tagcache_obj_handlers.clone_obj = NULL; // a clone would share (and double free) the connection handle
     // Methods will be added dynamically below via function entries list
     return SUCCESS;
 }

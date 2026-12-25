@@ -1,0 +1,59 @@
+/* TagCache brand: the same palette and type as the admin panel (app/tailwind.config.ts). */
+:root {
+  --tc-font-display: 'Space Grotesk Variable', 'Space Grotesk', Inter, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono Variable', 'JetBrains Mono', Menlo, monospace;
+
+  /* Light mode: darker greens so text and buttons keep their contrast on white. */
+  --vp-c-brand-1: #15803d;
+  --vp-c-brand-2: #16a34a;
+  --vp-c-brand-3: #22c55e;
+  --vp-c-brand-soft: rgba(34, 197, 94, 0.14);
+  --vp-button-brand-text: #04140a;
+  --vp-button-brand-hover-text: #04140a;
+  --vp-button-brand-active-text: #04140a;
+  --vp-button-brand-bg: #5ee07f;
+  --vp-button-brand-hover-bg: #49cf6c;
+  --vp-button-brand-active-bg: #49cf6c;
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #16a34a 20%, #0e9fb5);
+  --vp-home-hero-image-background-image: linear-gradient(135deg, rgba(94, 224, 127, 0.45), rgba(95, 212, 230, 0.35));
+  --vp-home-hero-image-filter: blur(56px);
+}
+
+.dark {
+  --vp-c-bg: #050d0a;
+  --vp-c-bg-alt: #040a08;
+  --vp-c-bg-elv: #0a1913;
+  --vp-c-bg-soft: #0a1913;
+  --vp-c-divider: rgba(255, 255, 255, 0.08);
+  --vp-c-gutter: rgba(255, 255, 255, 0.06);
+  --vp-c-border: rgba(255, 255, 255, 0.12);
+  --vp-c-text-1: #f5fff8;
+  --vp-c-text-2: #a9c2b4;
+  --vp-c-text-3: #6b8578;
+  --vp-c-default-soft: rgba(255, 255, 255, 0.06);
+  --vp-c-brand-1: #5ee07f;
+  --vp-c-brand-2: #49cf6c;
+  --vp-c-brand-3: #2f9e52;
+  --vp-c-brand-soft: rgba(94, 224, 127, 0.12);
+  --vp-code-block-bg: #07120d;
+  --vp-home-hero-name-background: linear-gradient(120deg, #5ee07f 20%, #5fd4e6);
+  --vp-sidebar-bg-color: #040a08;
+}
+
+h1, h2, h3, .VPHero .name, .VPHero .text, .VPFeature .title { font-family: var(--tc-font-display); letter-spacing: -0.01em; }
+.vp-doc h2 { border-top-color: var(--vp-c-divider); }
+.vp-doc table { display: table; width: 100%; font-size: 14px; }
+.vp-doc th { text-align: left; font-family: var(--tc-font-display); }
+.vp-doc img { border-radius: 12px; border: 1px solid var(--vp-c-divider); }
+.dark .vp-doc div[class*='language-'] { border: 1px solid var(--vp-c-divider); }
+.VPFeature { border-radius: 16px !important; }
+.dark .VPFeature { background: #0a1913 !important; border-color: rgba(255, 255, 255, 0.08) !important; }
+.dark .VPFeature:hover { border-color: rgba(94, 224, 127, 0.45) !important; }
+
+/* Home page: headline numbers under the hero. */
+.tc-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin: 48px 0 8px; }
+.tc-stat { padding: 20px; border: 1px solid var(--vp-c-divider); border-radius: 16px; background: var(--vp-c-bg-soft); }
+.tc-stat b { display: block; font-family: var(--tc-font-display); font-size: 30px; line-height: 1.1; color: var(--vp-c-brand-1); }
+.tc-stat span { font-size: 13px; color: var(--vp-c-text-2); }
+.VPHome .VPHomeFeatures { margin-top: 56px; }

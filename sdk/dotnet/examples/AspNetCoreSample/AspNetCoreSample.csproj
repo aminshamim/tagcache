@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- "dotnet pack" on the solution should skip this project quietly, like the other non-packages. -->
+    <WarnOnPackingNonPackableProject>false</WarnOnPackingNonPackableProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/TagCache.AspNetCore/TagCache.AspNetCore.csproj" />
+  </ItemGroup>
+
+</Project>

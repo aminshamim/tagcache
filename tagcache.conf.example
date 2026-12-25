@@ -1,14 +1,24 @@
 # TagCache Server Configuration File (Example)
-# Copy this file to tagcache.conf and modify as needed
+# Copy this file to tagcache.conf and modify as needed. Every setting is optional:
+# anything you leave out keeps its default.
 # Similar to php.ini or nginx.conf - modify settings here to customize server behavior
 # Changes to this file require a server restart to take effect
 
 [server]
+# Interface the HTTP, TCP and Redis listeners bind to.
+# "0.0.0.0" = every interface (default), "127.0.0.1" = this machine only.
+# The TCP protocol port has no authentication: use "127.0.0.1" unless remote clients need it.
+bind_address = "0.0.0.0"
 # HTTP server port (default: 8888)
 http_port = 8888
 
 # TCP protocol port for high-performance operations (default: 1984)
+# NOTE: this protocol has no authentication. Keep the port on a trusted network.
 tcp_port = 1984
+
+# Redis-compatible protocol port (default: 6379, 0 = disabled)
+# Redis clients authenticate with AUTH <password> or AUTH <username> <password>.
+redis_port = 6379
 
 # Number of cache shards for performance scaling (default: 16)
 num_shards = 16
@@ -25,27 +35,46 @@ cleanup_interval_seconds = 60
 username = "admin"
 password = "password"
 
-# Session token lifetime in seconds (default: 3600 = 1 hour)
+# Login token lifetime in seconds (default: 3600 = 1 hour, 0 = never expire)
 token_lifetime_seconds = 3600
 
 [cache]
-# Default TTL for cache entries in seconds (0 = no default TTL)
+# TTL in seconds applied to writes that do not specify one (0 = entries never expire by default)
 default_ttl_seconds = 0
 
 # Maximum number of tags per cache entry (default: 100)
 max_tags_per_entry = 100
 
-# Maximum key length in bytes (default: 1024)
+# Maximum key length in bytes; also the maximum length of one tag (default: 1024)
 max_key_length = 1024
 
 # Maximum value length in bytes (default: 1048576 = 1MB)
 max_value_length = 1048576
 
+# Memory limit for stored data, in megabytes (default: 0 = no limit).
+# Counted as value bytes plus about 160 bytes per key; the process itself uses more than this.
+max_memory_mb = 0
+
+# What to do when a write would go over max_memory_mb (default: allkeys-lru).
+# Same names and meaning as Redis' maxmemory-policy:
+#   noeviction       refuse the write (error "out_of_memory" / Redis "OOM")
+#   allkeys-lru      remove the least recently used key
+#   allkeys-lfu      remove the least frequently used key
+#   allkeys-random   remove any key
+#   volatile-lru     least recently used, only among keys that have a TTL
+#   volatile-lfu     least frequently used, only among keys that have a TTL
+#   volatile-random  any key that has a TTL
+#   volatile-ttl     the key closest to expiring
+# Both settings can also be changed while running: admin panel > Settings, PUT /config/eviction,
+# or CONFIG SET maxmemory / maxmemory-policy on the Redis port.
+eviction_policy = "allkeys-lru"
+
 [logging]
 # Log level: trace, debug, info, warn, error (default: info)
+# The RUST_LOG environment variable overrides this when set.
 level = "info"
 
-# Log format: json, pretty (default: pretty)
+# Log format: "pretty" (human readable text) or "json" (default: pretty)
 format = "pretty"
 
 # Log to file (optional, logs to stdout if not specified)
@@ -58,15 +87,45 @@ tcp_nodelay = true
 # TCP keep-alive timeout in seconds (default: 7200 = 2 hours)
 tcp_keepalive_seconds = 7200
 
-# Maximum concurrent connections (default: 10000)
+# Maximum concurrent connections per protocol port (TCP and Redis); extra clients wait (default: 10000)
 max_connections = 10000
 
+# [cluster]: several servers sharing the keys, so capacity grows with every node (optional).
+# Leave this section out for a single server. Every node needs the same secret and the same
+# node list in the same order; only `node` differs. Use the same username/password on all nodes.
+# See "Clustering" in the README.
+#
+# [cluster]
+# node = "a"                                # this server's name in the list below (or env CLUSTER_NODE)
+# secret = "change-me-at-least-16-chars"    # authenticates node-to-node requests (or env CLUSTER_SECRET)
+#
+# [[cluster.nodes]]
+# name = "a"
+# host = "10.0.0.1"      # address clients and the other nodes use to reach this node
+# http_port = 8888
+# tcp_port = 1984
+# redis_port = 6379
+#
+# [[cluster.nodes]]
+# name = "b"
+# host = "10.0.0.2"
+#
+# [[cluster.nodes]]
+# name = "c"
+# host = "10.0.0.3"
+
 [security]
-# Require authentication for all operations (default: true)
+# Require authentication on the HTTP API and the Redis-compatible port (default: true)
+# The TagCache TCP protocol port has its own switch below.
 require_auth = true
 
-# Enable rate limiting per IP (requests per minute, 0 = disabled)
+# Require "AUTH <password>" (or "AUTH <username> <password>") as the first command on every
+# TagCache TCP protocol connection (port 1984). Checked once per connection, so no per-command cost.
+# Off by default so existing clients keep working.
+tcp_require_auth = false
+
+# RESERVED - not enforced by this version (use a reverse proxy to rate limit)
 rate_limit_per_minute = 0
 
-# Allowed IP addresses (empty = allow all)
+# RESERVED - not enforced by this version (use a firewall)
 # allowed_ips = ["127.0.0.1", "192.168.1.0/24"]

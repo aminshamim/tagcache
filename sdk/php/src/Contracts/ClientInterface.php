@@ -38,7 +38,7 @@ interface ClientInterface
     
     /**
      * @param array<string, mixed>|string $params Search parameters or pattern string
-     * @return array<string, mixed> [keys => ...]
+     * @return array<int, array<string, mixed>> one array per key: key, tags, ttl_ms, created_ms
      */
     public function search(array|string $params): array;
     

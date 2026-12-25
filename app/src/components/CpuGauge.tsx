@@ -41,7 +41,7 @@ export function CpuGauge() {
 
   if (error) {
     return (
-      <div className="text-xs text-red-500 text-center py-4">
+      <div className="text-xs text-red-400 text-center py-4">
         Failed to load CPU stats
       </div>
     );
@@ -59,10 +59,10 @@ export function CpuGauge() {
 
   // Color based on usage level
   const getColor = (usage: number) => {
-    if (usage < 30) return '#10b981'; // green
-    if (usage < 60) return '#f59e0b'; // amber
-    if (usage < 80) return '#f97316'; // orange
-    return '#ef4444'; // red
+    if (usage < 30) return '#5ee07f'; // green
+    if (usage < 60) return '#f2c14e'; // amber
+    if (usage < 80) return '#fb923c'; // orange
+    return '#f87171'; // red
   };
 
   const color = getColor(cpuUsage);
@@ -75,7 +75,7 @@ export function CpuGauge() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-medium text-gray-700">CPU Usage</h4>
+        <h4 className="text-sm font-medium text-gray-700">System CPU</h4>
         <div className="text-xs text-gray-500">
           {systemStats.core_count} cores
         </div>
@@ -83,14 +83,14 @@ export function CpuGauge() {
 
       {/* Overall CPU usage gauge */}
       <div className="flex flex-col items-center space-y-3">
-        <div className="relative flex flex-col items-center" style={{ width: 80, height: 104 }}>
+        <div className="relative flex flex-col items-center" style={{ width: 80, height: 80 }}>
           <svg width={80} height={80} className="transform -rotate-90">
             {/* Background circle */}
             <circle
               cx={40}
               cy={40}
               r={32}
-              stroke="#e5e7eb"
+              stroke="rgba(255,255,255,0.1)"
               strokeWidth="6"
               fill="transparent"
             />
@@ -110,8 +110,7 @@ export function CpuGauge() {
           </svg>
           {/* Center text */}
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <div className="font-mono font-bold text-lg text-gray-800">{systemStats.global_cpu_usage.toFixed(0)}%</div>
-            <div className="text-xs text-gray-500">Overall</div>
+            <div className="font-display font-bold text-lg text-gray-800">{systemStats.global_cpu_usage.toFixed(0)}%</div>
           </div>
         </div>
 
@@ -119,9 +118,9 @@ export function CpuGauge() {
         <div className="w-full space-y-1">
           <div className="text-xs text-gray-600 mb-2">Per Core:</div>
           {systemStats.cpu_cores.map(core => {
-            const coreColor = core.usage < 30 ? '#10b981' :
-                             core.usage < 60 ? '#f59e0b' :
-                             core.usage < 80 ? '#f97316' : '#ef4444';
+            const coreColor = core.usage < 30 ? '#5ee07f' :
+                             core.usage < 60 ? '#f2c14e' :
+                             core.usage < 80 ? '#fb923c' : '#f87171';
 
             return (
               <div key={core.core} className="flex items-center gap-2">

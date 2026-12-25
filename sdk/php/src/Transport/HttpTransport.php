@@ -3,14 +3,12 @@
 namespace TagCache\Transport;
 
 use GuzzleHttp\Client;
-use GuzzleHttp\Exception\ClientException;
 use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Exception\RequestException;
-use GuzzleHttp\Exception\ServerException as GuzzleServerException;
-use GuzzleHttp\Exception\TooManyRedirectsException;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\RequestOptions;
 use TagCache\Config;
 use TagCache\Exceptions\ApiException;
+use TagCache\Exceptions\InvalidRequestException;
 use TagCache\Exceptions\NotFoundException;
 use TagCache\Exceptions\ConnectionException;
 use TagCache\Exceptions\ConfigurationException;
@@ -30,10 +28,12 @@ final class HttpTransport implements TransportInterface
     private ?string $basicPass;
     private string $serializer;
     private bool $autoSerialize;
+    /** @var bool|string[] */
+    private bool|array $allowedClasses;
 
     public function __construct(Config $config)
     {
-        $this->baseUrl = rtrim($config->http['base_url'] ?? 'http://127.0.0.1:8080', '/');
+        $this->baseUrl = rtrim($config->http['base_url'] ?? 'http://127.0.0.1:8888', '/');
         $this->timeoutMs = (int)($config->http['timeout_ms'] ?? 5000);
         $this->maxRetries = (int)($config->http['max_retries'] ?? $config->http['retries'] ?? 3);
         $this->retryDelayMs = (int)($config->http['retry_delay_ms'] ?? 100);
@@ -44,7 +44,9 @@ final class HttpTransport implements TransportInterface
         
         // Initialize serialization settings
         $this->serializer = $this->validateSerializer($config->cache['serializer'] ?? 'native');
-        $this->autoSerialize = (bool)($config->cache['auto_serialize'] ?? true);
+        $this->autoSerialize = (bool)($config->http['auto_serialize'] ?? $config->cache['auto_serialize'] ?? true); // documented under 'http'
+
+        $this->allowedClasses = $config->cache['allowed_classes'] ?? false;
 
         // Initialize Guzzle client
         $this->client = new Client([
@@ -75,7 +77,8 @@ final class HttpTransport implements TransportInterface
             try {
                 return $this->doRequest($method, $path, $json);
             } catch (ConnectionException | TimeoutException | ServerException $e) {
-                // Retry connection errors, timeouts, and server errors (5xx)
+                // Retry connection errors, timeouts, and server errors (5xx); other statuses are permanent
+                if ($e->getCode() >= 300 && $e->getCode() < 500) throw $e;
                 $lastError = $e;
                 if ($attempt === $this->maxRetries) break;
                 continue; // retry
@@ -97,102 +100,83 @@ final class HttpTransport implements TransportInterface
      */
     private function doRequest(string $method, string $path, ?array $json = null): array
     {
+        $options = [
+            RequestOptions::HEADERS => $this->buildHeaders(),
+            RequestOptions::HTTP_ERRORS => false, // statuses are mapped to exceptions below
+        ];
+
+        // If GET with params, append as query string
+        if (strtoupper($method) === 'GET' && $json !== null) {
+            $options[RequestOptions::QUERY] = $json;
+        } elseif ($json !== null) {
+            $options[RequestOptions::JSON] = $json;
+        }
+
         try {
-            $options = [
-                RequestOptions::HEADERS => $this->buildHeaders(),
-            ];
-
-            // If GET with params, append as query string
-            if (strtoupper($method) === 'GET' && $json !== null) {
-                $options[RequestOptions::QUERY] = $json;
-                $json = null; // don't send body on GET
-            }
-
-            if ($json !== null) {
-                $options[RequestOptions::JSON] = $json;
-            }
-
             $response = $this->client->request($method, $path, $options);
-            $body = $response->getBody()->getContents();
-            
-            $data = json_decode($body, true);
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new ServerException('Invalid JSON response: '.json_last_error_msg());
+        } catch (GuzzleException $e) {
+            // cURL reports both connect and read timeouts as errno 28
+            $errno = $e instanceof ConnectException ? ($e->getHandlerContext()['errno'] ?? 0) : 0;
+            if ($errno === 28 || str_contains($e->getMessage(), 'timed out')) {
+                throw new TimeoutException('Request timeout: ' . $e->getMessage(), 0, $e);
             }
-
-            return is_array($data) ? $data : [];
-
-        } catch (ConnectException $e) {
             throw new ConnectionException('Connection error: ' . $e->getMessage(), 0, $e);
-        } catch (RequestException $e) {
-            if ($e->hasResponse()) {
-                $response = $e->getResponse();
-                $code = $response->getStatusCode();
-                $body = $response->getBody()->getContents();
-                
-                $data = json_decode($body, true);
-                if (json_last_error() !== JSON_ERROR_NONE) {
-                    $data = ['error' => $body];
-                }
+        }
 
-                if ($code >= 500) {
-                    throw new ServerException('Server error '.$code.': '.($data['error'] ?? $body));
-                }
-                
-                if ($code === 401) {
-                    // Try to exchange provided basic credentials for a token once, then retry automatically.
-                    // Avoid infinite recursion by only doing this for non-login requests
-                    if ($this->basicUser !== null && $this->basicPass !== null && empty($this->token) && $path !== '/auth/login') {
-                        try {
-                            $loginRes = $this->doRequest('POST', '/auth/login', ['username' => $this->basicUser, 'password' => $this->basicPass]);
-                            if (isset($loginRes['token'])) {
-                                $this->token = $loginRes['token'];
-                                // retry original request with token
-                                return $this->doRequest($method, $path, $json);
-                            }
-                        } catch (\Throwable $le) {
-                            // fall through to Unauthorized below
-                        }
-                    }
-                    throw new UnauthorizedException($data['error'] ?? 'Unauthorized');
-                }
-                
-                if ($code === 404) {
-                    // Some handlers return { error: 'not_found' } with 200; tests expect NotFoundException on 404
-                    throw new NotFoundException($data['error'] ?? 'Not found');
-                }
-                
-                if ($code >= 400) {
-                    throw new ApiException('HTTP '.$code.': '.($data['error'] ?? $body));
-                }
-            } else {
-                // Handle timeout and connection errors
-                if (str_contains($e->getMessage(), 'timeout') || str_contains($e->getMessage(), 'timed out')) {
-                    throw new TimeoutException('Request timeout: ' . $e->getMessage(), 0, $e);
-                }
-                throw new ConnectionException('Connection error: ' . $e->getMessage(), 0, $e);
-            }
-        } catch (GuzzleServerException $e) {
-            $response = $e->getResponse();
-            $body = $response->getBody()->getContents();
-            $data = json_decode($body, true);
-            throw new ServerException('Server error '.$response->getStatusCode().': '.($data['error'] ?? $body));
-        } catch (ClientException $e) {
-            $response = $e->getResponse();
-            $code = $response->getStatusCode();
-            $body = $response->getBody()->getContents();
-            $data = json_decode($body, true);
-            
+        $code = $response->getStatusCode();
+        $body = (string)$response->getBody();
+        $data = json_decode($body, true);
+
+        if ($code >= 400) {
+            $error = is_array($data) && isset($data['error']) ? (string)$data['error'] : $body;
+
             if ($code === 401) {
-                throw new UnauthorizedException($data['error'] ?? 'Unauthorized');
+                // Try to exchange provided basic credentials for a token once, then retry automatically.
+                // Avoid infinite recursion by only doing this for non-login requests
+                if ($this->basicUser !== null && $this->basicPass !== null && empty($this->token) && $path !== '/auth/login') {
+                    try {
+                        $loginRes = $this->doRequest('POST', '/auth/login', ['username' => $this->basicUser, 'password' => $this->basicPass]);
+                        if (isset($loginRes['token'])) {
+                            $this->token = $loginRes['token'];
+                            // retry original request with token
+                            return $this->doRequest($method, $path, $json);
+                        }
+                    } catch (\Throwable $le) {
+                        // fall through to Unauthorized below
+                    }
+                }
+                throw new UnauthorizedException($error !== '' ? $error : 'Unauthorized', $code);
             }
             if ($code === 404) {
-                throw new NotFoundException($data['error'] ?? 'Not found');
+                throw new NotFoundException($error !== '' ? $error : 'Not found');
             }
-            throw new ApiException('HTTP '.$code.': '.($data['error'] ?? $body));
-        } catch (TooManyRedirectsException $e) {
-            throw new ConnectionException('Too many redirects: ' . $e->getMessage(), 0, $e);
+            if ($code === 400) {
+                throw new InvalidRequestException($error !== '' ? $error : 'invalid_request', 'HTTP 400: ' . $error);
+            }
+            throw new ServerException(($code >= 500 ? 'Server error ' : 'HTTP ') . $code . ': ' . $error, $code);
         }
+
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            throw new ServerException('Invalid JSON response: ' . json_last_error_msg());
+        }
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * One request with the shared SDK contract's error mapping: a 2xx body of {"ok": false, "error": ...}
+     * raises InvalidRequestException. Pass $retry = false for requests that are not safe to repeat.
+     *
+     * @param array<string, mixed>|null $json
+     * @return array<string, mixed>
+     */
+    public function call(string $method, string $path, ?array $json = null, bool $retry = true): array
+    {
+        $res = $retry ? $this->request($method, $path, $json) : $this->doRequest($method, $path, $json);
+        if (($res['ok'] ?? null) === false) {
+            throw new InvalidRequestException((string)($res['error'] ?? 'invalid_request'));
+        }
+        return $res;
     }
 
     /**
@@ -232,7 +216,8 @@ final class HttpTransport implements TransportInterface
      */
     public function get(string $key): array
     {
-        $res = $this->request('GET', '/keys/'.rawurlencode($key));
+        // raw=true: the stored string as it is; without it the server JSON-decodes values that look like JSON
+        $res = $this->request('GET', '/keys/'.rawurlencode($key).'?raw=true');
         if (isset($res['error']) && in_array($res['error'], ['not_found', 'not found', 'not_found'])) {
             throw new NotFoundException($res['error']);
         }
@@ -279,7 +264,7 @@ final class HttpTransport implements TransportInterface
      */
     public function bulkGet(array $keys): array
     {
-        $res = $this->request('POST', '/keys/bulk/get', ['keys' => array_values($keys)]);
+        $res = $this->request('POST', '/keys/bulk/get', ['keys' => array_values($keys), 'raw' => true]);
         $items = $res['items'] ?? [];
         $map = [];
         
@@ -493,7 +478,7 @@ final class HttpTransport implements TransportInterface
     private function performSerialization(mixed $value): string
     {
         return match($this->serializer) {
-            'igbinary' => function_exists('igbinary_serialize') ? igbinary_serialize($value) : serialize($value),
+            'igbinary' => function_exists('igbinary_serialize') ? (string)igbinary_serialize($value) : serialize($value),
             'msgpack' => function_exists('msgpack_pack') ? msgpack_pack($value) : serialize($value),
             'native' => serialize($value),
             default => serialize($value)
@@ -501,15 +486,15 @@ final class HttpTransport implements TransportInterface
     }
 
     /**
-     * Perform the actual deserialization using the configured serializer
+     * Perform the actual deserialization using the configured serializer.
+     * Objects are only restored for classes listed in the cache.allowed_classes option.
      */
     private function performDeserialization(string $data): mixed
     {
         return match($this->serializer) {
-            'igbinary' => function_exists('igbinary_unserialize') ? igbinary_unserialize($data) : unserialize($data),
-            'msgpack' => function_exists('msgpack_unpack') ? msgpack_unpack($data) : unserialize($data),
-            'native' => unserialize($data),
-            default => unserialize($data)
+            'igbinary' => function_exists('igbinary_unserialize') ? igbinary_unserialize($data) : unserialize($data, ['allowed_classes' => $this->allowedClasses]),
+            'msgpack' => function_exists('msgpack_unpack') ? msgpack_unpack($data) : unserialize($data, ['allowed_classes' => $this->allowedClasses]),
+            default => unserialize($data, ['allowed_classes' => $this->allowedClasses]),
         };
     }
 }

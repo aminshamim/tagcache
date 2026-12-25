@@ -29,7 +29,7 @@ try {
     
     // Login to get authentication token
     echo "\n2. Authenticating with server...\n";
-    $token = $client->login('umF6zQOspeAWvyZF', 'hmH4KJP1PT9oQIGBpkpLdrgu');
+    $token = $client->login('admin', 'password');
     echo "✓ Login successful, got token: " . substr($token, 0, 20) . "...\n";
     
     // Update config with token

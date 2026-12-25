@@ -64,36 +64,155 @@
             <li class="success">Tag helpers</li>
             <li class="success">Invalidate by key</li>
         </ul>
-        <h2>Http Transport</h2>
+        <h2>Client (TagCache\Tests\Feature\Client)</h2>
         <ul>
-            <li class="success">Builds</li>
-            <li class="success">Guzzle client is used</li>
-            <li class="success">Authentication failure does not retry</li>
-            <li class="success">Connection failure retries with exponential backoff</li>
-            <li class="success">Configuration exception for missing serializer extension</li>
+            <li class="success">Put and get</li>
+            <li class="success">Get non existent</li>
+            <li class="success">Delete non existent</li>
+            <li class="success">Put with tags</li>
+            <li class="success">Bulk operations</li>
+            <li class="success">Stats</li>
+            <li class="success">Health</li>
+            <li class="success">Search</li>
+            <li class="success">Tag helpers</li>
+            <li class="success">Invalidate by key</li>
+            <li class="success">Get or set computes once then returns the cached value</li>
         </ul>
-        <h2>Tcp Transport (TagCache\Tests\TcpTransport)</h2>
+        <h2>Config</h2>
         <ul>
-            <li class="success">Builds</li>
-            <li class="success">Configuration validation</li>
-            <li class="defect">Invalid serializer configuration</li>
-            <li class="success">Connection failure with retry</li>
-            <li class="success">Health check with connection details</li>
-            <li class="success">Enhanced serialization</li>
-            <li class="success">Enhanced put with default ttl</li>
-            <li class="success">Enhanced get with deserialization</li>
-            <li class="success">Get not found</li>
-            <li class="success">Enhanced delete</li>
+            <li class="success">From env defaults</li>
+        </ul>
+        <h2>Config (TagCache\Tests\Unit\Config)</h2>
+        <ul>
+            <li class="success">From env defaults</li>
+            <li class="success">Http mode</li>
+            <li class="success">Tcp mode</li>
+            <li class="success">With authentication</li>
+            <li class="success">Environment variables</li>
+        </ul>
+        <h2>Conformance (TagCache\Tests\Conformance)</h2>
+        <ul>
+            <li class="success"> 01 values are returned unchanged</li>
+            <li class="success"> 02 missing key</li>
+            <li class="success"> 03 awkward key</li>
+            <li class="success"> 04 add</li>
+            <li class="success"> 05 counters</li>
+            <li class="success"> 06 ttl</li>
+            <li class="success"> 07 get entry</li>
+            <li class="success"> 08 get many</li>
+            <li class="success"> 09 delete many</li>
+            <li class="success"> 10 invalidate tag</li>
+            <li class="success"> 11 invalidate tags</li>
+            <li class="success"> 12 keys by tag</li>
+            <li class="success"> 13 search</li>
+            <li class="success"> 14 stats</li>
+            <li class="success"> 15 health</li>
+            <li class="success"> 16 wrong password is unauthorized</li>
+            <li class="success"> 16 unreachable server is a connection error</li>
+            <li class="success"> 16 empty key is rejected locally</li>
+            <li class="success"> 17 key too long</li>
+            <li class="success"> 18 token</li>
+            <li class="success">Original client still decodes values</li>
+        </ul>
+        <h2>Exception (TagCache\Tests\Unit\Exceptions\Exception)</h2>
+        <ul>
+            <li class="success">Api exception basic</li>
+            <li class="success">Api exception with previous</li>
+            <li class="success">Not found exception</li>
+            <li class="success">Not found exception with key</li>
+            <li class="success">Connection exception</li>
+            <li class="success">Connection exception for host</li>
+            <li class="success">Timeout exception</li>
+            <li class="success">Timeout exception with duration</li>
+            <li class="success">Authentication exception</li>
+            <li class="success">Authentication exception for invalid token</li>
+            <li class="success">Authentication exception for invalid credentials</li>
+            <li class="success">Exception chaining</li>
+            <li class="success">Exception context</li>
+            <li class="success">Exception serialization</li>
+        </ul>
+        <h2>Http Transport (TagCache\Tests\Transport\HttpTransport)</h2>
+        <ul>
+            <li class="success">Put and get</li>
+            <li class="success">Get non existent</li>
+            <li class="success">Bulk operations</li>
+            <li class="success">Get keys by tag</li>
+            <li class="success">Invalidate by tag</li>
+            <li class="success">Invalidate by key</li>
+            <li class="success">Stats</li>
+            <li class="success">Health</li>
+            <li class="success">Search</li>
+            <li class="success">Cleanup by tag</li>
+            <li class="success">Connection timeout</li>
+            <li class="success">Retry logic</li>
+            <li class="success">Refused connection is a connection exception</li>
+        </ul>
+        <h2>Item (TagCache\Tests\Unit\Models\Item)</h2>
+        <ul>
+            <li class="success">Constructor</li>
+            <li class="success">From array</li>
+            <li class="success">To array</li>
+            <li class="success">With default values</li>
+            <li class="success">From array with missing fields</li>
+            <li class="success">Json serialization</li>
+            <li class="success">Equality</li>
+            <li class="success">Has tag</li>
+            <li class="success">Is expired</li>
+        </ul>
+        <h2>Live Server (TagCache\Tests\Integration\LiveServer)</h2>
+        <ul>
+            <li class="success">Full workflow with data set "HTTP Transport"</li>
+            <li class="success">Full workflow with data set "TCP Transport"</li>
+            <li class="success">Large payloads with data set "HTTP Transport"</li>
+            <li class="success">Large payloads with data set "TCP Transport"</li>
+            <li class="success">Concurrent operations with data set "HTTP Transport"</li>
+            <li class="success">Concurrent operations with data set "TCP Transport"</li>
+            <li class="success">Tag invalidation with data set "HTTP Transport"</li>
+            <li class="success">Tag invalidation with data set "TCP Transport"</li>
+            <li class="success">Http specific features with data set "HTTP Transport"</li>
+        </ul>
+        <h2>Performance (TagCache\Tests\Performance)</h2>
+        <ul>
+            <li class="success">Bulk operation performance</li>
+            <li class="success">Tag operation performance</li>
+            <li class="success">Search performance</li>
+            <li class="success">Large payload performance</li>
+            <li class="success">Connection pooling efficiency</li>
+            <li class="success">Memory usage</li>
+        </ul>
+        <h2>Performance (TagCache\Tests\Performance\Performance)</h2>
+        <ul>
+            <li class="success">Bulk operation performance</li>
+            <li class="success">Tag operation performance</li>
+            <li class="success">Search performance</li>
+            <li class="success">Large payload performance</li>
+            <li class="success">Connection pooling efficiency</li>
+            <li class="success">Memory usage</li>
+        </ul>
+        <h2>Serialization (TagCache\Tests\Unit\Transport\Serialization)</h2>
+        <ul>
+            <li class="success">Stored form</li>
+            <li class="success">Round trip</li>
+            <li class="success">Objects are not instantiated by default</li>
+            <li class="success">Only allowed classes are instantiated</li>
+            <li class="success">Auto serialize disabled</li>
+        </ul>
+        <h2>Tcp Transport (TagCache\Tests\Transport\TcpTransport)</h2>
+        <ul>
+            <li class="success">Put and get</li>
+            <li class="success">Get non existent</li>
+            <li class="success">Connection pooling</li>
             <li class="success">Bulk operations</li>
             <li class="success">Tag operations</li>
-            <li class="success">Enhanced search</li>
-            <li class="success">Unsupported operations</li>
-            <li class="success">Authentication not supported</li>
-            <li class="success">Enhanced stats</li>
-            <li class="success">Flush operation</li>
-            <li class="success">Complex search not supported</li>
-            <li class="success">Invalidate tags all mode not supported</li>
-            <li class="success">Connection pool behavior</li>
+            <li class="success">Stats</li>
+            <li class="success">Health</li>
+            <li class="success">Connection failure</li>
+            <li class="success">Protocol framing</li>
+            <li class="success">Search</li>
+            <li class="success">Advanced tag operations</li>
+            <li class="success">List keys</li>
+            <li class="success">Cleanup of own keys</li>
+            <li class="success">Auth operations</li>
         </ul>
     </body>
 </html>

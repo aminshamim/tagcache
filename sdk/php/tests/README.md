@@ -4,7 +4,7 @@ This document outlines the test configuration and port settings for the TagCache
 
 ## Default Ports (from tagcache.sh)
 
-- **HTTP Port**: 8080 (can be overridden with `PORT` env var)
+- **HTTP Port**: 8888 (can be overridden with `PORT` env var)
 - **TCP Port**: 1984 (can be overridden with `TCP_PORT` env var)
 - **Frontend Port**: 5173 (Vite dev server)
 
@@ -58,7 +58,7 @@ This document outlines the test configuration and port settings for the TagCache
 
 For tests, set these environment variables:
 ```bash
-export TAGCACHE_HTTP_URL="http://localhost:8080"
+export TAGCACHE_HTTP_URL="http://localhost:8888"
 export TAGCACHE_TCP_HOST="localhost"
 export TAGCACHE_TCP_PORT="1984"
 ```

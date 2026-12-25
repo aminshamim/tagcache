@@ -4,8 +4,8 @@ React + Vite + TypeScript interface for TagCache.
 
 ## Scripts
 
-- `pnpm dev` start dev server
-- `pnpm build` production build
-- `pnpm preview` preview build
+- `npm run dev` start dev server
+- `npm run build` production build
+- `npm run preview` preview build
 
 Set `VITE_CACHE_API_BASE` environment variable.

@@ -12,11 +12,11 @@ use std::thread;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
 use hdrhistogram::Histogram;
-use rand::{Rng, distributions::Alphanumeric};
+use rand::{RngExt, distr::Alphanumeric};
 
 /// Helper to generate random alphanumeric strings
 fn random_string(len: usize) -> String {
-    rand::thread_rng().sample_iter(&Alphanumeric).take(len).map(char::from).collect()
+    rand::rng().sample_iter(&Alphanumeric).take(len).map(char::from).collect()
 }
 
 /// Results from a protocol benchmark
@@ -109,7 +109,7 @@ fn benchmark_tcp_protocol(
         let val_template = value_template.clone();
         
         handles.push(thread::spawn(move || {
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             
             // Connect to TCP server
             let mut stream = match TcpStream::connect(&server) {
@@ -127,11 +127,11 @@ fn benchmark_tcp_protocol(
             
             while Instant::now() < stop {
                 let op_start = Instant::now();
-                let r: f64 = rng.gen();
+                let r: f64 = rng.random();
                 
                 if r < get_ratio {
                     // GET operation
-                    let key_id = rng.gen_range(0..key_space);
+                    let key_id = rng.random_range(0..key_space);
                     let cmd = format!("GET\tkey_{}\n", key_id);
                     
                     let cmd_bytes = cmd.len() as u64;
@@ -149,7 +149,7 @@ fn benchmark_tcp_protocol(
                     }
                 } else if r < get_ratio + put_ratio {
                     // PUT operation
-                    let key_id = rng.gen_range(0..key_space);
+                    let key_id = rng.random_range(0..key_space);
                     let tag = format!("tag_{}", key_id % 100);
                     let cmd = format!("PUT\tkey_{}\t-\t{}\t{}\n", key_id, tag, val_template);
                     
@@ -162,7 +162,7 @@ fn benchmark_tcp_protocol(
                     bytes_recv.fetch_add(response_buf.len() as u64, Ordering::Relaxed);
                 } else {
                     // DEL operation
-                    let key_id = rng.gen_range(0..key_space);
+                    let key_id = rng.random_range(0..key_space);
                     let cmd = format!("DEL\tkey_{}\n", key_id);
                     
                     let cmd_bytes = cmd.len() as u64;
@@ -245,16 +245,16 @@ fn benchmark_http_protocol(
         let auth = auth_header.to_string();
         
         handles.push(thread::spawn(move || {
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             let client = reqwest::blocking::Client::new();
             
             while Instant::now() < stop {
                 let op_start = Instant::now();
-                let r: f64 = rng.gen();
+                let r: f64 = rng.random();
                 
                 if r < get_ratio {
                     // GET operation
-                    let key_id = rng.gen_range(0..key_space);
+                    let key_id = rng.random_range(0..key_space);
                     let url = format!("{}/get/key_{}", base_url, key_id);
                     
                     match client.get(&url)
@@ -280,7 +280,7 @@ fn benchmark_http_protocol(
                     }
                 } else if r < get_ratio + put_ratio {
                     // PUT operation
-                    let key_id = rng.gen_range(0..key_space);
+                    let key_id = rng.random_range(0..key_space);
                     let tag = format!("tag_{}", key_id % 100);
                     let payload = serde_json::json!({
                         "key": format!("key_{}", key_id),
@@ -308,7 +308,7 @@ fn benchmark_http_protocol(
                     }
                 } else {
                     // DELETE operation (invalidate key)
-                    let key_id = rng.gen_range(0..key_space);
+                    let key_id = rng.random_range(0..key_space);
                     let payload = serde_json::json!({
                         "key": format!("key_{}", key_id)
                     });
@@ -387,7 +387,7 @@ fn tcp_vs_http_performance_comparison() {
         .ok().and_then(|v| v.parse().ok()).unwrap_or(0.25);
     
     let tcp_addr = std::env::var("TCP_ADDR").unwrap_or_else(|_| "127.0.0.1:1984".to_string());
-    let http_addr = std::env::var("HTTP_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8080".to_string());
+    let http_addr = std::env::var("HTTP_ADDR").unwrap_or_else(|_| "http://127.0.0.1:8888".to_string());
     
     println!("⚙️  Test Configuration:");
     println!("   Duration:       {} seconds", duration_secs);
@@ -511,7 +511,7 @@ fn single_operation_latency_comparison() {
     println!("══════════════════════════════════════════");
     
     let tcp_addr = "127.0.0.1:1984";
-    let http_url = "http://127.0.0.1:8080";
+    let http_url = "http://127.0.0.1:8888";
     let iterations = 1000;
     
     // TCP latency test

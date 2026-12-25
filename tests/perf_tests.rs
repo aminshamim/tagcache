@@ -5,7 +5,7 @@
 
 use std::time::{Duration, Instant};
 use std::sync::Arc;
-use rand::{Rng, distributions::Alphanumeric};
+use rand::{RngExt, distr::Alphanumeric};
 // The crate currently exposes types only in main.rs (no lib.rs). To reuse them in integration tests
 // we include the main.rs file as a module. This avoids refactoring now; later you should extract
 // core cache types into src/lib.rs and have main.rs depend on that.
@@ -19,14 +19,14 @@ use std::thread;
 use std::io::Write;
 
 fn random_string(len: usize) -> String {
-    rand::thread_rng().sample_iter(&Alphanumeric).take(len).map(char::from).collect()
+    rand::rng().sample_iter(&Alphanumeric).take(len).map(char::from).collect()
 }
 
 fn approx_process_memory_mb() -> f64 {
     let mut sys = System::new();
-    sys.refresh_processes();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
     if let Some(p) = sys.process(sysinfo::get_current_pid().unwrap()) {
-        return p.memory() as f64 / 1024.0; // KB -> MB
+        return p.memory() as f64 / (1024.0 * 1024.0); // bytes -> MB
     }
     0.0
 }
@@ -46,7 +46,7 @@ fn population_test() {
     let key = Key::new(format!("k{}", inserted));
         let value = random_string(64); // 64 bytes approximate
     let tag = Tag::new(format!("t{}", inserted % 10));
-        cache.put(key, value, vec![tag], None);
+        cache.put(key, value, vec![tag], None).unwrap();
         inserted += 1;
         if inserted % 10_000 == 0 {
             let mem = approx_process_memory_mb();
@@ -70,33 +70,33 @@ fn mixed_workload_latency() {
     let key = Key::new(format!("pre{i}"));
         let value = random_string(32);
     let tag = Tag::new(format!("grp{}", i % 100));
-        cache.put(key, value, vec![tag], None);
+        cache.put(key, value, vec![tag], None).unwrap();
     }
     let total_ops = std::env::var("OPS").ok().and_then(|v| v.parse().ok()).unwrap_or(1_000_000u64);
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rng();
     let mut hist_get = Histogram::<u64>::new(3).unwrap();
     let mut hist_put = Histogram::<u64>::new(3).unwrap();
     let mut hist_inv = Histogram::<u64>::new(3).unwrap();
 
     for op in 0..total_ops {
-        let r: f64 = rng.gen();
+        let r: f64 = rng.random();
         if r < 0.90 {
             // GET
-            let k = rng.gen_range(0..200_000);
+            let k = rng.random_range(0..200_000);
             let key = Key::new(format!("pre{k}"));
             let t0 = Instant::now();
             let _ = cache.get(&key);
             hist_get.record(t0.elapsed().as_nanos() as u64).ok();
         } else if r < 0.99 {
             // PUT
-            let id = rng.gen_range(0..200_000);
+            let id = rng.random_range(0..200_000);
             let key = Key::new(format!("dyn{id}"));
             let t0 = Instant::now();
-            cache.put(key, random_string(32), vec![Tag::new(format!("grp{}", id % 100))], None);
+            cache.put(key, random_string(32), vec![Tag::new(format!("grp{}", id % 100))], None).unwrap();
             hist_put.record(t0.elapsed().as_nanos() as u64).ok();
         } else {
             // Invalidate tag
-            let tag_id = rng.gen_range(0..100);
+            let tag_id = rng.random_range(0..100);
             let tag = Tag::new(format!("grp{tag_id}"));
             let t0 = Instant::now();
             let _ = cache.invalidate_tag(&tag);
@@ -131,9 +131,9 @@ fn large_tag_invalidation() {
     let cache = Arc::new(Cache::new(32));
     let big_tag = Tag::new("huge");
     let big_n = std::env::var("BIG_TAG_KEYS").ok().and_then(|v| v.parse().ok()).unwrap_or(500_000usize);
-    for i in 0..big_n { cache.put(Key::new(format!("bk{i}")), random_string(16), vec![big_tag.clone()], None); }
+    for i in 0..big_n { cache.put(Key::new(format!("bk{i}")), random_string(16), vec![big_tag.clone()], None).unwrap(); }
     // Add some other noise keys with different tags
-    for i in 0..50_000 { cache.put(Key::new(format!("noise{i}")), random_string(16), vec![Tag::new(format!("t{}", i % 10))], None); }
+    for i in 0..50_000 { cache.put(Key::new(format!("noise{i}")), random_string(16), vec![Tag::new(format!("t{}", i % 10))], None).unwrap(); }
     let t0 = Instant::now();
     let removed = cache.invalidate_tag(&big_tag);
     let dur = t0.elapsed();
@@ -154,7 +154,7 @@ fn continuous_rw_invalidation() {
     let cache = Arc::new(Cache::new(64));
 
     // Preload key space with tags spread across groups to exercise invalidation.
-    for i in 0..key_space { cache.put(Key::new(format!("pre{i}")), random_string(32), vec![Tag::new(format!("grp{}", i % 256))], None); }
+    for i in 0..key_space { cache.put(Key::new(format!("pre{i}")), random_string(32), vec![Tag::new(format!("grp{}", i % 256))], None).unwrap(); }
 
     let stop_at = Instant::now() + Duration::from_secs(duration_secs);
     let ops_get = Arc::new(AtomicU64::new(0));
@@ -192,23 +192,23 @@ fn continuous_rw_invalidation() {
         let hp = hist_put.clone();
         let hi = hist_inv.clone();
         handles.push(thread::spawn(move || {
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             while Instant::now() < stop {
-                let r: f64 = rng.gen();
+                let r: f64 = rng.random();
                 if r < 0.80 { // 80% gets
-                    let k = rng.gen_range(0..key_space);
+                    let k = rng.random_range(0..key_space);
                     let key = Key::new(format!("pre{k}"));
                     let t0 = Instant::now();
                     let _ = cache_cl.get(&key);
                     let dur = t0.elapsed().as_nanos() as u64; og.fetch_add(1, Ordering::Relaxed); let _=hg.lock().record(dur);
                 } else if r < 0.97 { // 17% puts
-                    let id = rng.gen_range(0..key_space);
+                    let id = rng.random_range(0..key_space);
                     let key = Key::new(format!("dyn{id}_{t}"));
                     let t0 = Instant::now();
-                    cache_cl.put(key, random_string(48), vec![Tag::new(format!("grp{}", id % 256))], None);
+                    cache_cl.put(key, random_string(48), vec![Tag::new(format!("grp{}", id % 256))], None).unwrap();
                     let dur = t0.elapsed().as_nanos() as u64; op.fetch_add(1, Ordering::Relaxed); let _=hp.lock().record(dur);
                 } else { // 3% invalidations
-                    let tag_id = rng.gen_range(0..256);
+                    let tag_id = rng.random_range(0..256);
                     let t0 = Instant::now();
                     let _ = cache_cl.invalidate_tag(&Tag::new(format!("grp{tag_id}"))); // ignore count
                     let dur = t0.elapsed().as_nanos() as u64; oi.fetch_add(1, Ordering::Relaxed); let _=hi.lock().record(dur);
@@ -254,7 +254,7 @@ fn large_memory_huge_values_tag_invalidation() {
     loop {
         let current_mem = approx_process_memory_mb();
         if current_mem - baseline >= threshold_mb { break; }
-        cache.put(Key::new(format!("big{inserted}")), value.clone(), vec![big_tag.clone()], None);
+        cache.put(Key::new(format!("big{inserted}")), value.clone(), vec![big_tag.clone()], None).unwrap();
         inserted += 1;
         if inserted % 1000 == 0 && inserted > 0 { println!("inserted={} mem_delta_mb={:.1}", inserted, current_mem - baseline); }
     }
@@ -339,7 +339,7 @@ fn tcp_workload_live() {
         let h = hits.clone(); let m = misses.clone();
         let pd = pipeline_depth;
         handles.push(thread::spawn(move || {
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             // open connection
             let mut conn = match TcpStream::connect(&server) { Ok(s) => s, Err(_) => return }; conn.set_nodelay(true).ok();
             let reader_stream = conn.try_clone().unwrap();
@@ -352,25 +352,25 @@ fn tcp_workload_live() {
                 let mut is_get = smallvec::SmallVec::<[bool; 32]>::new();
                 for _ in 0..pd {
                     if Instant::now() >= stop_clone { break; }
-                    let r: u32 = rng.gen_range(0..100);
+                    let r: u32 = rng.random_range(0..100);
                     if r < get_pct { // GET
-                        let k = rng.gen_range(0..key_space);
+                        let k = rng.random_range(0..key_space);
                         let cmd = format!("GET\tp{}", k % prepopulate.max(1));
                         send_line(&mut conn, &cmd);
                         is_get.push(true);
                         og.fetch_add(1, Ordering::Relaxed);
                     } else if r < get_pct + put_pct { // PUT
-                        let id = rng.gen_range(0..key_space);
-                        let reuse_existing = rng.gen_bool(0.5) && prepopulate > 0;
+                        let id = rng.random_range(0..key_space);
+                        let reuse_existing = rng.random_bool(0.5) && prepopulate > 0;
                         let key = if reuse_existing { format!("p{}", id % prepopulate.max(1)) } else { format!("k{}", id) };
-                        let val: String = rand::thread_rng().sample_iter(&Alphanumeric).take(value_size.min(128)).map(char::from).collect();
+                        let val: String = rand::rng().sample_iter(&Alphanumeric).take(value_size.min(128)).map(char::from).collect();
                         let tag = format!("grp{}", id % 256);
                         let cmd = format!("PUT\t{}\t-\t{}\t{}", key, tag, val);
                         send_line(&mut conn, &cmd);
                         is_get.push(false);
                         opu.fetch_add(1, Ordering::Relaxed);
                     } else { // INV_TAG
-                        let tag_id = rng.gen_range(0..256);
+                        let tag_id = rng.random_range(0..256);
                         let cmd = format!("INV_TAG\tgrp{}", tag_id);
                         send_line(&mut conn, &cmd);
                         is_get.push(false);
@@ -438,8 +438,8 @@ fn tcp_workload_live() {
 #[ignore]
 fn tcp_massive_dataset_hotset() {
     if std::env::var("MASSIVE").ok().as_deref() != Some("1") { eprintln!("Skipping tcp_massive_dataset_hotset (set MASSIVE=1 to run)"); return; }
-    use rand::distributions::Alphanumeric;
-    use rand::Rng;
+    use rand::distr::Alphanumeric;
+    use rand::RngExt;
     use std::io::{BufRead, Write};
     use std::net::TcpStream;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -470,7 +470,7 @@ fn tcp_massive_dataset_hotset() {
 
     let hot_keys = (total_keys as f64 * hot_ratio).round() as u64;
     let value_template: String = if value_size <= 1024 { // build randomly if small
-        rand::thread_rng().sample_iter(&Alphanumeric).take(value_size).map(char::from).collect()
+        rand::rng().sample_iter(&Alphanumeric).take(value_size).map(char::from).collect()
     } else {
         // deterministic repeated pattern to avoid CPU cost
         let pattern = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ012345"; // 32 bytes
@@ -551,7 +551,7 @@ fn tcp_massive_dataset_hotset() {
         let h = hits.clone(); let m = misses.clone();
         let stop = stop_at.clone();
         workers.push(thread::spawn(move || {
-            let mut rng = rand::thread_rng();
+            let mut rng = rand::rng();
             let mut conn = match TcpStream::connect(&server) { Ok(s) => s, Err(_) => { return; } };
             conn.set_nodelay(true).ok();
             let reader_stream = conn.try_clone().unwrap();
@@ -564,23 +564,23 @@ fn tcp_massive_dataset_hotset() {
                 key_ids.clear();
                 for _ in 0..pipeline_depth {
                     if Instant::now() >= stop { break; }
-                    let r: u32 = rng.gen_range(0..100);
+                    let r: u32 = rng.random_range(0..100);
                     if r < get_pct { // GET
-                        let miss_roll: u32 = rng.gen_range(0..100);
-                        let key_id = if miss_roll < miss_pct { total_keys + rng.gen_range(0..1000) as u64 } else {
-                            if rng.gen_range(0..100) < 92 { rng.gen_range(0..hot_keys) } else { rng.gen_range(hot_keys..total_keys) }
+                        let miss_roll: u32 = rng.random_range(0..100);
+                        let key_id = if miss_roll < miss_pct { total_keys + rng.random_range(0..1000) as u64 } else {
+                            if rng.random_range(0..100) < 92 { rng.random_range(0..hot_keys) } else { rng.random_range(hot_keys..total_keys) }
                         };
                         let cmd = format!("GET\tp{}", key_id);
                         let _ = conn.write_all(cmd.as_bytes()); let _ = conn.write_all(b"\n");
                         is_get_batch.push(true); key_ids.push(key_id); og.fetch_add(1, Ordering::Relaxed);
                     } else if r < get_pct + put_pct { // PUT (update hot key)
-                        let choose_warm = rng.gen_range(0..100) < warm_put_pct && hot_keys < total_keys;
-                        let key_id = if choose_warm { rng.gen_range(hot_keys..total_keys) } else { rng.gen_range(0..hot_keys) };
+                        let choose_warm = rng.random_range(0..100) < warm_put_pct && hot_keys < total_keys;
+                        let key_id = if choose_warm { rng.random_range(hot_keys..total_keys) } else { rng.random_range(0..hot_keys) };
                         let cmd = format!("PUT\tp{}\t-\tgrp{}\t{}", key_id, key_id % tag_mod, vt);
                         let _ = conn.write_all(cmd.as_bytes()); let _ = conn.write_all(b"\n");
                         is_get_batch.push(false); key_ids.push(0); opu.fetch_add(1, Ordering::Relaxed);
                     } else { // INV_TAG
-                        let key_id = rng.gen_range(0..hot_keys);
+                        let key_id = rng.random_range(0..hot_keys);
                         let tag = key_id % tag_mod;
                         let cmd = format!("INV_TAG\tgrp{}", tag);
                         let _ = conn.write_all(cmd.as_bytes()); let _ = conn.write_all(b"\n");
@@ -600,8 +600,8 @@ fn tcp_massive_dataset_hotset() {
                             _ => { // random fallback
                                 for _ in 0..repop_per_inval.min(pipeline_depth as u32) {
                                     if is_get_batch.len() >= pipeline_depth { break; }
-                                    let choose_warm = rng.gen_range(0..100) < warm_put_pct && hot_keys < total_keys;
-                                    let k = if choose_warm { rng.gen_range(hot_keys..total_keys) } else { rng.gen_range(0..hot_keys) };
+                                    let choose_warm = rng.random_range(0..100) < warm_put_pct && hot_keys < total_keys;
+                                    let k = if choose_warm { rng.random_range(hot_keys..total_keys) } else { rng.random_range(0..hot_keys) };
                                     let cmd2 = format!("PUT\tp{}\t-\tgrp{}\t{}", k, k % tag_mod, vt);
                                     let _ = conn.write_all(cmd2.as_bytes()); let _ = conn.write_all(b"\n");
                                     is_get_batch.push(false); key_ids.push(0); opu.fetch_add(1, Ordering::Relaxed);

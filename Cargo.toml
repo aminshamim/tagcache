@@ -1,11 +1,12 @@
 [package]
 name = "tagcache"
-version = "1.0.8"
+version = "1.1.0"
 edition = "2021"
 authors = ["Md. Aminul Islam Sarker <aminshamim@gmail.com>"]
 description = "Lightweight, sharded, tag-aware in-memory cache server"
 repository = "https://github.com/aminshamim/tagcache"
-license = "MIT OR Apache-2.0"
+homepage = "https://tagcache.hrr.bd"
+license = "MIT"
 keywords = ["cache", "server", "memory", "tags", "performance"]
 categories = ["caching", "database", "web-programming"]
 readme = "README.md"
@@ -24,33 +25,34 @@ default = ["embed-ui"]
 embed-ui = ["rust-embed"]
 
 [dependencies]
-axum = { version = "0.7", features = ["macros", "json"] }
-tokio = { version = "1.37", features = ["rt-multi-thread", "macros", "time", "signal", "io-util", "net"] }
+axum = { version = "0.8", features = ["macros", "json"] }
+tokio = { version = "1.47", features = ["rt-multi-thread", "macros", "time", "signal", "io-util", "net", "sync"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 dashmap = "6.0"
 parking_lot = "0.12"
 smallvec = "1.13"
 ahash = "0.8"
-thiserror = "1.0"
-bytes = "1.6"
-uuid = { version = "1.7", features = ["v4"] }
-tower-http = { version = "0.5", features = ["cors", "trace", "fs"] }
+tower-http = { version = "0.7", features = ["cors"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt", "json"] }
 anyhow = "1.0"
-rand = "0.8"
-chrono = { version = "0.4", features=["clock", "serde"] }
-base64 = "0.22"
-reqwest = { version = "0.12", features = ["json", "blocking", "rustls-tls"], default-features = false }
-clap = { version = "4.0", features = ["derive"] }
-tower = { version = "0.4", features = ["util"] }
-rust-embed = { version = "8.0", features = ["debug-embed"], optional = true }
+rand = "0.10"
+base64 = "0.23"
+# The CLI only speaks plain http:// to the server, so no TLS stack is compiled in
+reqwest = { version = "0.13", features = ["json", "blocking", "query"], default-features = false }
+clap = { version = "4.5", features = ["derive", "env"] }
+rust-embed = { version = "8.14", features = ["debug-embed"], optional = true }
 mime_guess = "2.0"
-toml = "0.8"
-dirs = "5.0"
-sysinfo = "0.30"
-socket2 = "0.6.0"
+toml = "1"
+dirs = "7"
+sysinfo = "0.38"
+socket2 = "0.6"
+
+# Maximum runtime speed for release binaries (slower to compile)
+[profile.release]
+lto = "fat"
+codegen-units = 1
 
 [dev-dependencies]
 hdrhistogram = "7"
@@ -83,13 +85,18 @@ assets = [
     ["README.md", "usr/share/doc/tagcache/README", "644"],
     ["packaging/systemd/tagcache.service", "lib/systemd/system/", "644"],
 ]
+# The unit file is installed by the asset above and the scripts in packaging/debian/ reload systemd
+# themselves, so cargo-deb's own systemd support (which needs a #DEBHELPER# marker) is not used.
 maintainer-scripts = "packaging/debian/"
-systemd-units = { enable = false }
 
 # RPM package metadata
 [package.metadata.generate-rpm]
-license = "MIT OR Apache-2.0"
+license = "MIT"
 summary = "Lightweight, sharded, tag-aware in-memory cache server"
+# The scripts create the `tagcache` account and its directories, which the systemd unit needs
+post_install_script = "packaging/rpm/postinstall.sh"
+pre_uninstall_script = "packaging/rpm/preuninstall.sh"
+post_uninstall_script = "packaging/rpm/postuninstall.sh"
 assets = [
     { source = "target/release/tagcache", dest = "/usr/bin/tagcache", mode = "755" },
     { source = "target/release/bench_tcp", dest = "/usr/bin/bench_tcp", mode = "755" },

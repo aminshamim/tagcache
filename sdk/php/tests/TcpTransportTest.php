@@ -363,13 +363,12 @@ class TcpTransportTest extends TestCase
     public function testFlushOperation(): void
     {
         try {
-            // Add some test data
-            $this->transport->put('flush_test1', 'value1', 60000);
-            $this->transport->put('flush_test2', 'value2', 60000);
-            
-            // Flush all
-            $flushedCount = $this->transport->flush();
-            $this->assertGreaterThanOrEqual(2, $flushedCount);
+            // Removes only its own keys: flush() would empty a server shared with other test suites
+            $prefix = 'tcp:test:cleanup:' . uniqid() . ':';
+            $this->transport->put($prefix . '1', 'value1', 60000);
+            $this->transport->put($prefix . '2', 'value2', 60000);
+
+            $this->assertSame(2, $this->transport->bulkDelete([$prefix . '1', $prefix . '2']));
             
         } catch (ConnectionException $e) {
             $this->markTestSkipped('TagCache server not running on localhost:1984');

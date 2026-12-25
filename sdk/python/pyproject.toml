@@ -1,0 +1,27 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tagcache-client"  # "tagcache" on PyPI is an unrelated project; the import name is still `tagcache`
+version = "1.0.8"
+description = "Client for TagCache, the in-memory cache with tag-based invalidation"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [{ name = "Md. Aminul Islam Sarker" }]
+keywords = ["cache", "tagcache", "tags", "invalidation"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Distributed Computing",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://tagcache.hrr.bd"
+Repository = "https://github.com/aminshamim/tagcache"
+Source = "https://github.com/aminshamim/tagcache/tree/main/sdk/python"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tagcache"]

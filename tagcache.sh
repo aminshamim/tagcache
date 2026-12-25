@@ -17,7 +17,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Configuration (can be overridden by environment variables)
-HTTP_PORT=${PORT:-8080}
+HTTP_PORT=${PORT:-8888}
 TCP_PORT=${TCP_PORT:-1984}
 NUM_SHARDS=${NUM_SHARDS:-16}
 CLEANUP_INTERVAL_MS=${CLEANUP_INTERVAL_MS:-60000}
