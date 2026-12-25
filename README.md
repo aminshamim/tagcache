@@ -1,65 +1,73 @@
-# 🚀 TagCache
-
 <div align="center">
 
-  <img src="assets/cover.png" alt="Tagcache Banner with Logo" width="100%" />
+<img src="assets/cover.png" alt="TagCache" width="100%" />
 
+# TagCache
 
-**A lightning-fast, tag-aware in-memory cache server written in Rust**
+**A fast, tag-aware in-memory cache server written in Rust.**
 
-*Built for speed, designed for simplicity, ready for production*
+One binary that speaks HTTP, its own TCP protocol and the Redis protocol,<br />
+with tag-based invalidation, a web dashboard and clients for ten languages.
 
-**🌐 Website: [tagcache.hrr.bd](https://tagcache.hrr.bd)**
+[Website](https://tagcache.hrr.bd) · [Documentation](https://aminshamim.github.io/tagcache/) · [Quick start](#quick-start) · [Installation](#installation) · [Benchmarks](#performance-testing)
 
-[![Website](https://img.shields.io/badge/website-tagcache.hrr.bd-5ee07f?style=for-the-badge)](https://tagcache.hrr.bd)
-[![Rust](https://img.shields.io/badge/rust-%23000000.svg?style=for-the-badge&logo=rust&logoColor=white)](https://www.rust-lang.org/)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)](LICENSE)
-[![Cross Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey?style=for-the-badge)](https://github.com/aminshamim/tagcache/releases)
+[![Release](https://img.shields.io/github/v/release/aminshamim/tagcache?label=release&color=2ea44f)](https://github.com/aminshamim/tagcache/releases/latest)
+[![CI](https://github.com/aminshamim/tagcache/actions/workflows/ci.yml/badge.svg)](https://github.com/aminshamim/tagcache/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/tagcache-client?label=npm)](https://www.npmjs.com/package/tagcache-client)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)](https://github.com/aminshamim/tagcache/releases)
 
 </div>
 
----
+## Overview
 
-## ⚡ What is TagCache?
+TagCache is a sharded in-memory cache. Every entry can carry tags, and one call removes all entries that share a tag, so related data is invalidated together. The same data is reachable through three interfaces:
 
-TagCache is a high-performance, sharded, tag-aware in-memory cache server that offers:
+| Interface | Port | Best for |
+|-----------|------|----------|
+| JSON HTTP API | 8888 | Web applications, scripts and the built-in dashboard |
+| TagCache TCP protocol | 1984 | Lowest latency: tab-delimited lines with pipelining |
+| Redis protocol (RESP2) | 6379 | Existing Redis clients, for string caching |
 
-🔹 **JSON HTTP API** (port 8888) - RESTful interface for web applications
-🔹 **TCP Protocol** (port 1984) - Low-latency, tab-delimited line protocol with pipelining
-🔹 **Redis-Compatible Protocol** (port 6379) - Point existing Redis clients at TagCache for string caching
-🔹 **Tag-based Invalidation** - Organize and clear related data efficiently
-🔹 **Atomic Operations** - ADD, INCR, DECR with race-condition protection
-🔹 **Memory Limit & Eviction** - The eight Redis eviction policies (LRU, LFU, random, TTL), changeable while running
-🔹 **Clustering** - Spread keys over several nodes; Redis Cluster clients work unchanged
-🔹 **Client Libraries** - Rust, JavaScript/TypeScript, Python, Go, .NET / ASP.NET Core, Java, Kotlin, PHP, Swift, Mojo
-🔹 **AI Agent Support (MCP)** - Claude Code, Codex, Cursor, VS Code / Copilot, Windsurf, Zed and other MCP clients can inspect and manage the cache
-🔹 **Built-in Web Dashboard** - Beautiful React UI for monitoring and management
-🔹 **CLI Interface** - Complete command-line control
-🔹 **Production Ready** - Authentication, monitoring, and deployment tools
-
-[![Financial Contributors on Open Collective](https://opencollective.com/tagcache/all/badge.svg?label=financial+contributors)](https://opencollective.com/tagcache)
-
-## ✨ Key Features
+## Features
 
 | Feature | Description |
 |---------|-------------|
-| 🏎️ **Blazing Fast** | Multi-shard design with DashMap + hash sharding for maximum concurrency |
-| 🏷️ **Tag-Aware** | Associate multiple tags with keys for advanced invalidation strategies |
-| ⚛️ **Atomic Operations** | ADD, INCR, DECR with race-condition protection like Redis |
-| ⏱️ **Flexible TTL** | Precise expiration control in milliseconds or seconds |
-| 🔄 **Three Protocols** | JSON HTTP API, high-performance TCP protocol, or the Redis protocol (RESP2) |
-| 🧹 **Eviction** | Optional memory limit with `allkeys-lru` (default), LFU, random, volatile and TTL policies - see [Memory limit and eviction](#memory-limit-and-eviction) |
-| 🧩 **Clustering** | Sharding over several nodes with cluster-wide tag invalidation - see [Clustering](#-clustering) |
-| 📦 **SDKs in 10 languages** | One API in every language - see [Client Libraries](#-client-libraries) |
-| 🤖 **MCP server built in** | `tagcache mcp` connects AI coding agents - see [AI Agents (MCP)](#-ai-agents-mcp) |
-| 📊 **Rich Monitoring** | Real-time statistics, performance metrics, and health checks |
-| 🔐 **Authentication** | HTTP API and Redis port require credentials (the native TCP port does not - see [security](#-authentication--security)) |
-| 🌍 **Cross-Platform** | Native support for macOS, Linux, and Windows |
-| 📦 **Easy Deploy** | Homebrew, Debian packages, Docker, and binary releases |
+| **Tag-based invalidation** | Attach several tags to a key and remove every key of a tag in one call |
+| **Three protocols** | JSON HTTP API, the TagCache TCP protocol, and the Redis protocol (RESP2) |
+| **Atomic operations** | `ADD`, `INCR` and `DECR`, safe under concurrent writers |
+| **Flexible TTL** | Expiry in milliseconds or seconds |
+| **Sharded store** | DashMap with hash sharding, so writers rarely wait on each other |
+| **Memory limit and eviction** | Optional limit with the eight Redis policies (`allkeys-lru` by default), changeable while running. See [Memory limit and eviction](#memory-limit-and-eviction) |
+| **Clustering** | Keys spread over several nodes with cluster-wide tag invalidation; Redis Cluster clients work unchanged. See [Clustering](#clustering) |
+| **Clients in ten languages** | Rust, JavaScript/TypeScript, Python, Go, .NET / ASP.NET Core, Java, Kotlin, PHP, Swift and Mojo. See [Client libraries](#client-libraries) |
+| **MCP server built in** | `tagcache mcp` lets Claude Code, Codex, Cursor, VS Code / Copilot, Windsurf, Zed and other MCP clients inspect and manage the cache. See [AI agents (MCP)](#ai-agents-mcp) |
+| **Web dashboard and CLI** | A React dashboard served by the server itself, and a command line for every operation |
+| **Monitoring** | Live statistics, performance metrics and health checks |
+| **Authentication** | The HTTP API and the Redis port require credentials. The TCP port does not by default: see [Authentication and security](#authentication-and-security) |
+| **Cross-platform packages** | macOS, Linux and Windows binaries, Homebrew, APT, `.deb`, `.rpm` and Docker |
 
-## 📖 Documentation
+## Contents
 
-The full documentation is in [`docs/`](docs/guide/introduction.md): a guide, the API reference, a page per client library, the AI agent setup and the [benchmarks](docs/benchmarks.md). It reads as plain Markdown on GitHub and also builds into a website:
+- [Quick start](#quick-start)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Authentication and security](#authentication-and-security)
+- [Command line interface](#command-line-interface-cli)
+- [HTTP JSON API](#http-json-api)
+- [TCP protocol](#tcp-protocol)
+- [Redis compatibility](#redis-compatibility)
+- [AI agents (MCP)](#ai-agents-mcp)
+- [Client libraries](#client-libraries)
+- [Clustering](#clustering)
+- [Docker image](#docker-image)
+- [Performance](#performance-testing)
+- [Limitations](#limitations)
+- [Development](#development)
+
+## Documentation
+
+The full documentation is at **[aminshamim.github.io/tagcache](https://aminshamim.github.io/tagcache/)**: a guide, the API reference, a page per client library, the AI agent setup and the [benchmarks](docs/benchmarks.md). Its source is in [`docs/`](docs/guide/introduction.md) and reads as plain Markdown on GitHub. To preview it locally:
 
 ```bash
 cd docs
@@ -68,24 +76,7 @@ npm run dev      # live preview
 npm run build    # static site in docs/.vitepress/dist
 ```
 
-## 📚 Table of Contents
-
-- [🚀 Quick Start](#-quick-start)
-- [📥 Installation](#-installation)
-- [⚙️ Configuration Management](#%EF%B8%8F-configuration-management)
-- [🔐 Authentication & Security](#-authentication--security)
-- [💻 Command Line Interface](#-command-line-interface-cli)
-- [🌐 HTTP JSON API](#-http-json-api)
-- [⚡ TCP Protocol](#-tcp-protocol)
-- [🟥 Redis Compatibility](#-redis-compatibility)
-- [📊 Performance Testing](#-performance-testing)
-- [🤖 AI Agents (MCP)](#-ai-agents-mcp)
-- [📦 Client Libraries](#-client-libraries)
-- [🧩 Clustering](#-clustering)
-- [🐳 Docker](#-docker)
-- [🔧 Development](#-development)
-
-## 🚀 Quick Start
+## Quick start
 
 ```bash
 # Install (choose your method)
@@ -110,15 +101,16 @@ redis-cli -a password set hello world
 open http://localhost:8888
 ```
 
-**Dashboard sign-in (defaults):** <http://localhost:8888> · username `admin` · password `password`. Change them before the server is reachable by anyone else: see [Authentication & Security](#-authentication--security).
+**Dashboard sign-in (defaults):** <http://localhost:8888> · username `admin` · password `password`. Change them before the server is reachable by anyone else: see [Authentication & Security](#authentication-and-security).
 
-## 📥 Installation
+## Installation
 
-### 📦 Pre-built Binaries (Recommended)
+### Pre-built binaries (recommended)
 
 Download the latest binaries from our [GitHub Releases](https://github.com/aminshamim/tagcache/releases/latest) page.
 
-#### 🍎 macOS (Intel & Apple Silicon)
+#### macOS (Intel and Apple Silicon)
+
 ```bash
 # For macOS Intel (x86_64)
 curl -L -o tagcache-macos-x86_64.tar.gz \
@@ -136,7 +128,8 @@ sudo cp tagcache bench_tcp /usr/local/bin/
 tagcache --version
 ```
 
-#### 🐧 Linux (x86_64 & ARM64)
+#### Linux (x86_64 and ARM64)
+
 ```bash
 # For Linux x86_64
 curl -L -o tagcache-linux-x86_64.tar.gz \
@@ -158,7 +151,8 @@ The pre-built Linux binaries, the `.deb` and the `.rpm` need glibc 2.34 or newer
 Debian 12+, RHEL / AlmaLinux / Rocky 9+, Fedora. On older systems (and on Alpine) use the static
 `-musl` archives, which have no such requirement.
 
-#### 🪟 Windows
+#### Windows
+
 ```bash
 # Download and extract
 curl -L -o tagcache-windows-x86_64.zip \
@@ -167,7 +161,8 @@ curl -L -o tagcache-windows-x86_64.zip \
 # Add to PATH or run directly: .\tagcache.exe --version
 ```
 
-### 🍺 Homebrew (macOS/Linux)
+### Homebrew (macOS/Linux)
+
 ```bash
 # Add our tap and install
 brew tap aminshamim/tap
@@ -180,15 +175,18 @@ brew install aminshamim/tap/tagcache
 tagcache --version
 ```
 
-### 🐧 Debian/Ubuntu (APT)
+### Debian/Ubuntu (APT)
+
 ```bash
 curl -fsSL https://aminshamim.github.io/tagcache/install.sh | sudo sh
 ```
+
 One command: it adds the signed TagCache repository and installs the package. From then on
 `sudo apt install tagcache` and `sudo apt upgrade` work as for any other package.
 [Read the script](https://github.com/aminshamim/tagcache/blob/main/docs/public/install.sh) before running it if you like.
 
 The same thing by hand:
+
 ```bash
 # Add the TagCache repository (once)
 curl -fsSL https://aminshamim.github.io/tagcache/apt/tagcache.gpg \
@@ -207,10 +205,12 @@ sudo systemctl start tagcache
 # Check status
 sudo systemctl status tagcache
 ```
+
 The repository has packages for x86_64 and ARM64 and is signed; the key's fingerprint is
 `D3A2 C2CF 0A32 4CF4 B35B  4CA0 3CCB A27A 34A0 3E0F`.
 
 Prefer a single file? Download the `.deb` and install it directly:
+
 ```bash
 # Download the latest .deb package (x86_64)
 curl -L -o tagcache.deb \
@@ -234,7 +234,8 @@ sudo systemctl start tagcache
 sudo systemctl status tagcache
 ```
 
-### 🔴 RHEL/CentOS/Fedora (RPM)
+### RHEL/CentOS/Fedora (RPM)
+
 ```bash
 # Download the latest .rpm package (x86_64)
 curl -L -o tagcache.rpm \
@@ -258,7 +259,8 @@ sudo systemctl start tagcache
 sudo systemctl status tagcache
 ```
 
-### 🏔️ Alpine Linux
+### Alpine Linux
+
 ```sh
 # Static (musl) build. On ARM64 use tagcache-linux-arm64-musl.tar.gz instead
 wget -O tagcache.tar.gz \
@@ -277,9 +279,11 @@ rc-update add tagcache default
 rc-service tagcache start
 rc-service tagcache status
 ```
+
 The service keeps its settings in `/var/lib/tagcache/tagcache.conf` and logs to `/var/log/tagcache/tagcache.log`.
 
-### 🐳 Docker
+### Docker
+
 ```bash
 # Run with default ports
 docker run -d --name tagcache \
@@ -298,7 +302,8 @@ docker run -d --name tagcache \
 docker logs tagcache
 ```
 
-### 🦀 From Source (Rust)
+### From source (Rust)
+
 ```bash
 # Install from Git (latest development version)
 cargo install --git https://github.com/aminshamim/tagcache --features embed-ui
@@ -309,30 +314,31 @@ cd tagcache
 (cd app && npm ci && npm run build)   # optional: build the web dashboard to embed it
 cargo build --release
 ```
+
 Without the dashboard build step the server still compiles and serves a plain status page at `/`.
 
-### 📋 Available Downloads
+### Available downloads
 
-Each release includes binaries for all major platforms:
+Each release includes binaries for all major platforms. The links always point at the latest release:
 
 | Platform | Architecture | Download |
 |----------|-------------|----------|
-| **macOS** | Intel (x86_64) | `tagcache-macos-x86_64.tar.gz` |
-| **macOS** | Apple Silicon (ARM64) | `tagcache-macos-arm64.tar.gz` |
-| **Linux** | x86_64 | `tagcache-linux-x86_64.tar.gz` |
-| **Linux** | ARM64 | `tagcache-linux-arm64.tar.gz` |
-| **Linux** | x86_64 (musl) | `tagcache-linux-x86_64-musl.tar.gz` |
-| **Linux** | ARM64 (musl) | `tagcache-linux-arm64-musl.tar.gz` |
-| **Windows** | x86_64 | `tagcache-windows-x86_64.zip` |
-| **Debian / Ubuntu** | x86_64 | `tagcache-linux-amd64.deb` |
-| **Debian / Ubuntu** | ARM64 | `tagcache-linux-arm64.deb` |
-| **Fedora / RHEL** | x86_64 | `tagcache-linux-x86_64.rpm` |
-| **Fedora / RHEL** | ARM64 | `tagcache-linux-aarch64.rpm` |
+| **macOS** | Intel (x86_64) | [`tagcache-macos-x86_64.tar.gz`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-macos-x86_64.tar.gz) |
+| **macOS** | Apple Silicon (ARM64) | [`tagcache-macos-arm64.tar.gz`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-macos-arm64.tar.gz) |
+| **Linux** | x86_64 | [`tagcache-linux-x86_64.tar.gz`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64.tar.gz) |
+| **Linux** | ARM64 | [`tagcache-linux-arm64.tar.gz`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64.tar.gz) |
+| **Linux** | x86_64 (musl) | [`tagcache-linux-x86_64-musl.tar.gz`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64-musl.tar.gz) |
+| **Linux** | ARM64 (musl) | [`tagcache-linux-arm64-musl.tar.gz`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64-musl.tar.gz) |
+| **Windows** | x86_64 | [`tagcache-windows-x86_64.zip`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-windows-x86_64.zip) |
+| **Debian / Ubuntu** | x86_64 | [`tagcache-linux-amd64.deb`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-amd64.deb) |
+| **Debian / Ubuntu** | ARM64 | [`tagcache-linux-arm64.deb`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-arm64.deb) |
+| **Fedora / RHEL** | x86_64 | [`tagcache-linux-x86_64.rpm`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-x86_64.rpm) |
+| **Fedora / RHEL** | ARM64 | [`tagcache-linux-aarch64.rpm`](https://github.com/aminshamim/tagcache/releases/latest/download/tagcache-linux-aarch64.rpm) |
 
 The musl archives are fully static: they run on Alpine and on any other Linux, whatever its C library.
 The `.deb` and `.rpm` files are also published under versioned names (`tagcache_X.Y.Z_amd64.deb`, `tagcache-X.Y.Z-1.x86_64.rpm`).
 
-### ✅ Verify Installation
+### Verify installation
 
 After installation, verify TagCache is working:
 
@@ -359,31 +365,20 @@ open http://localhost:8888  # macOS
 # or visit http://localhost:8888 in your browser
 ```
 
-### 📋 What's Included in Each Distribution
+### What each distribution contains
 
-All TagCache distributions include both binaries:
+Every distribution (archives, Homebrew, `.deb`, `.rpm` and the Docker image) ships two binaries. The packages install them to `/usr/bin/`.
 
-- **`tagcache`** - Main cache server with CLI interface
-- **`bench_tcp`** - High-performance TCP protocol benchmark tool
+| Binary | Purpose |
+|--------|---------|
+| `tagcache` | The cache server and its command line client |
+| `bench_tcp` | Benchmark tool for the TCP protocol |
 
-Both tools are available in:
-- ✅ All binary releases (.tar.gz, .zip)
-- ✅ Debian packages (.deb) - installed to `/usr/bin/`
-- ✅ RPM packages (.rpm) - installed to `/usr/bin/`
-- ✅ Homebrew formula
-- ✅ Docker images
+## Configuration
 
-## ⚙️ Configuration
+By default the server listens for HTTP on `:8888`, the TCP protocol on `:1984` and the Redis protocol on `:6379`. Settings live in a configuration file, in the manner of `php.ini` or `nginx.conf`, and environment variables override it.
 
-### 🔧 Build & Run (Development)
-```bash
-cargo build --release
-./target/release/tagcache
-```
-The server starts HTTP on `:8888`, the TCP protocol on `:1984` and the Redis-compatible protocol on `:6379` by default.
-
-### 🌍 Environment Variables
-Environment variables override the configuration file:
+### Environment variables
 
 | Variable | Overrides | Default |
 |----------|-----------|---------|
@@ -407,11 +402,7 @@ Legacy names still accepted: `TC_HTTP_PORT`, `TC_TCP_PORT`, `TC_NUM_SHARDS`, `TC
 
 The CLI client reads `TAGCACHE_USERNAME`, `TAGCACHE_PASSWORD` and `TAGCACHE_TOKEN` too.
 
-## ⚙️ Configuration Management
-
-TagCache uses a configuration file system similar to `php.ini` or `nginx.conf` for persistent settings. All configuration changes persist across server restarts.
-
-### 📁 Configuration File Location
+### Configuration file
 
 TagCache uses the first of:
 1. The path in the `TAGCACHE_CONFIG` environment variable
@@ -428,7 +419,7 @@ tagcache config path
 tagcache config show
 ```
 
-### 🔧 Configuration Management Commands
+### Configuration commands
 
 ```bash
 # Create configuration file with defaults (if it doesn't exist)
@@ -454,7 +445,7 @@ tagcache config reset
 cat tagcache.conf.example
 ```
 
-### 📝 Configuration Sections
+### Configuration sections
 
 Every setting is optional; anything missing from the file keeps its default. See `tagcache.conf.example` for the annotated list.
 
@@ -472,14 +463,14 @@ Every setting is optional; anything missing from the file keeps its default. See
 | | `max_memory_mb` | Memory limit for stored data in MB (0 = no limit, the default). See [Memory limit and eviction](#memory-limit-and-eviction) |
 | | `eviction_policy` | What to remove at the limit (default `allkeys-lru`) |
 | `[logging]` | `level`, `format`, `file` | Log level (unless `RUST_LOG` is set), `pretty` or `json`, optional log file |
-| `[cluster]` | `node`, `secret`, `[[cluster.nodes]]` | Several servers sharing the keys. See [Clustering](#-clustering) |
+| `[cluster]` | `node`, `secret`, `[[cluster.nodes]]` | Several servers sharing the keys. See [Clustering](#clustering) |
 | `[performance]` | `tcp_nodelay`, `tcp_keepalive_seconds` | Socket options for client connections |
 | | `max_connections` | Concurrent connections per protocol port (TCP and Redis) |
 | `[security]` | `require_auth` | `false` turns authentication off for HTTP and Redis |
 | | `tcp_require_auth` | `true` makes the TCP protocol port require `AUTH` (default `false`) |
 | | `rate_limit_per_minute`, `allowed_ips` | **Reserved - not enforced.** Use a firewall or reverse proxy |
 
-### 🔄 Configuration Changes
+### Applying changes
 
 ```bash
 # Change password via configuration (takes effect after a server restart)
@@ -489,8 +480,8 @@ tagcache config set authentication.password "new_password"
 tagcache --username admin --password current_password change-password "new_password"
 ```
 
-**Important:** apart from credential changes made through the API, a server restart is required for configuration changes to take effect.
-
+> [!IMPORTANT]
+> Apart from credential changes made through the API, configuration changes take effect after a server restart.
 
 ### Memory limit and eviction
 
@@ -524,33 +515,36 @@ redis-cli -a password CONFIG SET maxmemory-policy allkeys-lfu
 
 `/stats` reports `used_memory`, `max_memory`, `eviction_policy` and `evictions`; `INFO` reports `used_memory`, `maxmemory`, `maxmemory_policy` and `evicted_keys`.
 
-## 🔐 Authentication & Security
+## Authentication and security
 
 TagCache includes built-in authentication with default credentials and flexible management options.
 
-### 🚀 Quick Start - Default Credentials
-TagCache starts with well-known default credentials:
-- **Username:** `admin`
-- **Password:** `password`
+### Default credentials
 
-**⚠️ Security Notice:** Change the default password immediately in production!
+TagCache starts with well-known credentials: username `admin`, password `password`.
 
-### 🛠️ Password Management CLI Commands
+> [!WARNING]
+> Change the default password before the server is reachable by anyone else.
 
-#### Change Password
+### Changing the password
+
+#### Change password
+
 ```bash
 # Change the password (requires current credentials)
 tagcache --username admin --password password change-password "your-new-secure-password"
 ```
 
-#### Reset to Defaults
+#### Reset to defaults
+
 ```bash
 # Master reset to default credentials (requires current credentials)
 tagcache --username admin --password current-password reset-credentials
 # After reset: username=admin, password=password
 ```
 
-#### Example Password Management Flow
+#### Example
+
 ```bash
 # 1. Change from defaults
 tagcache --username admin --password password change-password "MySecure123!"
@@ -562,7 +556,7 @@ tagcache --username admin --password "MySecure123!" stats
 tagcache --username admin --password "MySecure123!" reset-credentials
 ```
 
-### ⚠️ What Is (and Is Not) Authenticated
+### What is (and is not) authenticated
 
 | Interface | Authentication |
 |-----------|----------------|
@@ -574,7 +568,7 @@ By default all three listeners bind to every network interface (`0.0.0.0`). If c
 
 None of the listeners use TLS, so credentials and data travel unencrypted; put a TLS-terminating proxy in front for anything crossing an untrusted network. There is no login rate limiting either, so choose a long random password. The configuration file stores the password in plain text and is created readable by its owner only.
 
-### 🌐 Authentication for HTTP API
+### HTTP API authentication
 
 All API endpoints (except `/health`) require authentication using Basic Auth:
 
@@ -587,40 +581,48 @@ echo -n "admin:password" | base64  # YWRtaW46cGFzc3dvcmQ=
 curl -H "Authorization: Basic YWRtaW46cGFzc3dvcmQ=" http://localhost:8888/stats
 ```
 
-### 🔄 Advanced Authentication (Tokens & Rotation)
+### Tokens and rotation
 
-#### Login for Token-Based Auth
+#### Log in for a token
+
 ```bash
 # Get an auth token (alternative to Basic Auth)
 curl -s -X POST http://localhost:8888/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"password"}'
 ```
+
 Response:
+
 ```json
 {"token":"<48-char-random>","expires_in":3600}
 ```
+
 `expires_in` is `authentication.token_lifetime_seconds`; after that the token is rejected and you log in again. Changing, rotating or resetting credentials invalidates every token.
 
-#### Using Tokens
+#### Using tokens
+
 ```bash
 # Use token instead of username/password
 TOKEN="your-token-here"
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8888/stats
 ```
 
-#### Credential Rotation (Advanced)
+#### Credential rotation
+
 ```bash
 # Rotate to new random credentials (invalidates all tokens, saved to the config file)
 curl -X POST http://localhost:8888/auth/rotate \
   -H "Authorization: Bearer $TOKEN"
 ```
+
 Response:
+
 ```json
 {"ok":true,"username":"newRandomUser","password":"newRandomPass"}
 ```
 
-### 🔒 Security Best Practices
+### Security best practices
 
 1. **Change Default Password:** Always change from `admin/password` in production
 2. **Use HTTPS:** Put TagCache behind a TLS proxy (nginx, Caddy, Traefik)
@@ -628,23 +630,12 @@ Response:
 4. **Environment Variables:** Set `ALLOWED_ORIGIN` for CORS restrictions
 5. **Regular Rotation:** Use the CLI or API to rotate credentials periodically
 
-### 🎯 Authentication Summary
-- **Default:** `admin` / `password` (change immediately!)
-- **CLI Management:** `change-password` and `reset-credentials` commands
-- **API Access:** Basic Auth for all endpoints (except `/health`)
-- **Redis port:** `AUTH` with the same credentials
-- **TCP port 1984:** `AUTH` when `security.tcp_require_auth = true` (off by default)
-- **Web Dashboard:** Integrated login with token management
-- **Token-based:** Optional Bearer token authentication
-- **Emergency Recovery:** Master reset command available
+## Command line interface (CLI)
 
----
+The `tagcache` binary is also the client: every cache operation is available from the command line, for scripts, testing and interactive use.
 
-## 💻 Command Line Interface (CLI)
+### Basics
 
-TagCache includes a comprehensive CLI for all cache operations. Perfect for scripts, testing, and interactive use.
-
-### Quick Start
 ```bash
 # Start server
 tagcache server
@@ -654,11 +645,13 @@ tagcache --username <user> --password <pass> put mykey "my value" --tags "tag1,t
 tagcache --username <user> --password <pass> get key mykey
 tagcache --username <user> --password <pass> stats
 ```
+
 Client commands talk to the HTTP API on `localhost:8888`; use `--host` / `--port` for another server. Credentials can also come from `TAGCACHE_USERNAME` / `TAGCACHE_PASSWORD` (or `TAGCACHE_TOKEN`).
 
-### Available Commands
+### Available commands
 
-#### 📦 Cache Operations
+#### Cache operations
+
 - `tagcache put <key> <value>` - Store data with optional tags and TTL
 - `tagcache add <key> <value>` - Atomically add data (fails if key exists)
 - `tagcache increment <key>` - Atomically increment numeric value (creates if not exists)
@@ -669,21 +662,25 @@ Client commands talk to the HTTP API on `localhost:8888`; use `--host` / `--port
 - `tagcache flush tag <tags>` - Remove all keys carrying any of the tags
 - `tagcache flush all` - Clear entire cache
 
-#### 📊 Monitoring & Status
+#### Monitoring and status
+
 - `tagcache stats` - Show detailed statistics
 - `tagcache status` - Show server status
 - `tagcache health` - Health check (no auth required)
 - `tagcache restart` - Restart instructions
 
-#### 🔐 Security & Authentication
+#### Credentials
+
 - `tagcache change-password <new-password>` - Change the password
 - `tagcache reset-credentials` - Reset to default admin/password
 
-#### 🚀 Server Management
+#### Server management
+
 - `tagcache server` - Start the TagCache server
 - `tagcache config show|set|reset|path` - Manage the configuration file
 
-### CLI Examples
+### CLI examples
+
 ```bash
 # Store session data with 1-hour TTL
 tagcache put "session:abc123" "user_data" --tags "session,user:1001" --ttl-ms 3600000
@@ -710,15 +707,14 @@ tagcache flush tag "session,expired"
 tagcache stats
 ```
 
-📖 **[Complete CLI Documentation](docs/reference/cli.md)**
+Full reference: [docs/reference/cli.md](docs/reference/cli.md).
 
----
-
-## 🌐 HTTP JSON API
+## HTTP JSON API
 
 The HTTP interface is JSON-based and ideal for web applications. Base URL: `http://host:8888`.
 
 Every endpoint except `/health` needs credentials. The examples use curl's `-u`:
+
 ```bash
 AUTH="-u admin:password"
 ```
@@ -729,7 +725,7 @@ Conventions:
 - A write that breaks a `[cache]` limit answers `400` with `{"ok":false,"error":"<code>"}` where the code is `empty_key`, `key_too_long`, `value_too_large`, `too_many_tags` or `tag_too_long`.
 - TTLs are given as `ttl_ms` (milliseconds) or `ttl_seconds`; without either, `cache.default_ttl_seconds` applies.
 
-### Endpoint Overview
+### Endpoint overview
 
 | Method & Path | Purpose |
 |---------------|---------|
@@ -752,132 +748,177 @@ Conventions:
 | `GET /cluster` | Cluster nodes and their status (`{"enabled":false}` on a single server) |
 
 ### POST /put
+
 Store/update a value. `tags` is optional.
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/put \
   -H 'Content-Type: application/json' \
   -d '{"key":"user:42","value":"hello","tags":["users","trial"],"ttl_ms":60000}'
 ```
+
 Response:
+
 ```json
 {"ok":true,"ttl_ms":60000}
 ```
 
 ### POST /add
+
 Atomically add a value (fails if key already exists).
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/add \
   -H 'Content-Type: application/json' \
   -d '{"key":"counter:new","value":"100","tags":["counters"],"ttl_ms":3600000}'
 ```
+
 Response (success):
+
 ```json
 {"ok":true,"added":true,"ttl_ms":3600000}
 ```
+
 Response (key exists): `added` is `false`; `ttl_ms` echoes the request.
+
 ```json
 {"ok":true,"added":false,"ttl_ms":3600000}
 ```
 
 ### POST /incr
+
 Atomically increment a numeric value. Creates key with increment amount if it doesn't exist. `by` defaults to 1.
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/incr \
   -H 'Content-Type: application/json' \
   -d '{"key":"page_views","by":1,"tags":["metrics"],"ttl_ms":86400000}'
 ```
+
 Response (success):
+
 ```json
 {"ok":true,"value":42,"ttl_ms":86400000}
 ```
+
 Response (error - not numeric):
+
 ```json
 {"ok":false,"error":"value is not an integer"}
 ```
+
 Notes:
 - `tags`, when given, replace the key's tags; `ttl_ms`, when given, replaces its TTL.
 - Every increment/decrement restarts the key's TTL clock (a counter that keeps being hit does not expire). For a fixed window, use the Redis port, where `INCR` keeps the remaining TTL.
 
 ### POST /decr
+
 Atomically decrement a numeric value. Creates key with negative decrement amount if it doesn't exist.
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/decr \
   -H 'Content-Type: application/json' \
   -d '{"key":"remaining_quota","by":5,"tags":["quotas","user:123"],"ttl_ms":3600000}'
 ```
+
 Response (success):
+
 ```json
 {"ok":true,"value":95,"ttl_ms":3600000}
 ```
+
 Response (error):
+
 ```json
 {"ok":false,"error":"integer overflow"}
 ```
 
 ### GET /get/:key
+
 ```bash
 curl $AUTH http://127.0.0.1:8888/get/user:42
 ```
+
 Response (hit):
+
 ```json
 {"value":"hello"}
 ```
+
 Response (miss):
+
 ```json
 {"error":"not_found"}
 ```
 
 ### GET /keys-by-tag?tag=TAG&limit=N
+
 ```bash
 curl $AUTH 'http://127.0.0.1:8888/keys-by-tag?tag=users&limit=50'
 ```
+
 Response:
+
 ```json
 {"keys":["user:42", "user:7"]}
 ```
 
 ### POST /invalidate-key
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/invalidate-key \
   -H 'Content-Type: application/json' \
   -d '{"key":"user:42"}'
 ```
+
 Response: `{"success":true,"count":null}` (`success` is `false` if the key did not exist)
 
 ### POST /invalidate-tag
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/invalidate-tag \
   -H 'Content-Type: application/json' \
   -d '{"tag":"trial"}'
 ```
+
 Response: `{"success":true,"count":<removed>}`
 
 ### POST /invalidate/tags
+
 Remove keys by several tags. `mode` is `"any"` (default: keys with at least one of the tags) or `"all"` (keys with every tag).
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/invalidate/tags \
   -H 'Content-Type: application/json' \
   -d '{"tags":["users","trial"],"mode":"all"}'
 ```
+
 Response: `{"success":true,"count":<removed>}`
 
 ### POST /invalidate/keys and POST /keys/bulk/delete
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/invalidate/keys \
   -H 'Content-Type: application/json' \
   -d '{"keys":["user:42","user:7"]}'
 ```
+
 Response: `{"success":true,"count":<removed>}`
 
 ### POST /flush
+
 Remove every entry.
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/flush
 ```
+
 Response: `{"success":true,"count":<removed>}`
 
 ### GET / PUT / DELETE /keys/:key
+
 REST-style access. Values that are valid JSON are returned as JSON, anything else as a string. These reads do not count as hits or misses.
+
 ```bash
 # Store (value may be any JSON; tags and ttl_ms are optional)
 curl $AUTH -X PUT http://127.0.0.1:8888/keys/user:42 \
@@ -897,39 +938,51 @@ curl $AUTH -X DELETE http://127.0.0.1:8888/keys/user:42
 Add `?raw=true` to the read to get the value exactly as it was stored, always as a string (`"42"` stays `"42"` instead of becoming the number `42`). `POST /keys/bulk/get` accepts `"raw": true` in its body for the same purpose. The client libraries use this.
 
 ### GET /keys
+
 All keys with metadata, newest first.
+
 ```json
 {"keys":[{"key":"user:42","size":14,"ttl":59873,"tags":["users"],"created_ms":1766650000000}]}
 ```
 
 ### POST /keys/bulk/get
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/keys/bulk/get \
   -H 'Content-Type: application/json' \
   -d '{"keys":["user:42","missing"]}'
 ```
+
 Response (missing keys are left out):
+
 ```json
 {"items":[{"key":"user:42","value":{"name":"Ada"},"ttl_ms":59873,"tags":["users"],"created_ms":1766650000000}]}
 ```
 
 ### POST /search
+
 Body fields, all optional: `tag_all` (keys with every tag), `tag_any` (keys with at least one tag), `q` (key prefix), `pattern` (glob over keys with `*` and `?`, e.g. `user:*:profile`), `limit` (default 100). The first of `tag_all`, `tag_any`, `q` that is present decides the search; an empty body lists the newest keys.
+
 ```bash
 curl $AUTH -X POST http://127.0.0.1:8888/search \
   -H 'Content-Type: application/json' \
   -d '{"q":"user:","limit":50}'
 ```
+
 Response:
+
 ```json
 {"keys":[{"key":"user:42","ttl_ms":59873,"tags":["users"],"created_ms":1766650000000}]}
 ```
 
 ### GET /stats
+
 ```bash
 curl $AUTH http://127.0.0.1:8888/stats
 ```
+
 Response:
+
 ```json
 {
   "hits": 10,
@@ -945,9 +998,11 @@ Response:
   "shard_bytes": [116232, 110871, "..."]
 }
 ```
+
 `bytes` is the size of the stored keys, values and tags, with a small allowance per tag (not process memory). `items` can briefly include expired entries that the sweeper has not removed yet.
 
 ### Auth endpoints
+
 | Endpoint | Body | Response |
 |----------|------|----------|
 | `POST /auth/login` (no auth header needed) | `{"username":"..","password":".."}` | `{"token":"..","expires_in":3600}` or `401` |
@@ -958,6 +1013,7 @@ Response:
 All three changes apply immediately, are written to the configuration file and invalidate existing tokens.
 
 ### GET /health and GET /system
+
 ```bash
 curl http://127.0.0.1:8888/health
 # -> {"status":"ok","time":"2025-01-01T00:00:00+00:00"}
@@ -965,19 +1021,22 @@ curl $AUTH http://127.0.0.1:8888/system
 # -> {"cpu_cores":[...],"core_count":8,"global_cpu_usage":3.1,"total_memory":...,"used_memory":...,"timestamp":"..."}
 ```
 
----
+## TCP protocol
 
-## ⚡ TCP Protocol
 Line-based, tab-delimited text protocol on port 1984. One command per line. Fields separated by `\t` (TAB). Newline terminates command. Command names are case-insensitive.
 
-> ⚠️ Authentication on this port is **off by default**. Turn it on with `security.tcp_require_auth = true` (or `TCP_REQUIRE_AUTH=true`), or only expose the port to trusted networks.
+> [!WARNING]
+> Authentication on this port is **off by default**. Turn it on with `security.tcp_require_auth = true` (or `TCP_REQUIRE_AUTH=true`), or only expose the port to trusted networks.
 
 ### TCP authentication (optional)
+
 With `security.tcp_require_auth = true`, the first command on every connection must be:
+
 ```
 AUTH <password>
 AUTH <username> <password>
 ```
+
 The reply is `OK` or `ERR invalid_credentials`; any other command before a successful `AUTH` answers `ERR unauthorized`. The credentials are the same ones the HTTP API uses.
 
 Authentication is checked once per connection, not per command, so it does not slow down requests (measured: within run-to-run noise of the unauthenticated port). When the option is off, `AUTH` is accepted and ignored, so clients may always send it.
@@ -985,6 +1044,7 @@ Authentication is checked once per connection, not per command, so it does not s
 Clients: the PHP SDK sends `AUTH` automatically when `auth.password` (or `TAGCACHE_PASSWORD`) is set; the PHP extension when the `username` / `password` options are given to `tagcache_create()` / `TagCache::create()`; `bench_tcp` with `--password`.
 
 Commands:
+
 ```
 PUT <key> <ttl_ms|-> <tag1,tag2|-> <value>
 ADD <key> <ttl_ms|-> <tag1,tag2|-> <value>
@@ -1000,7 +1060,9 @@ KEYS_BY_TAG <tag>   (alias: KEYS <tag>)
 STATS
 FLUSH
 ```
+
 Responses (one line):
+
 ```
 PUT           OK
 ADD           ADDED | EXISTS
@@ -1017,10 +1079,13 @@ FLUSH         FLUSH <count>
 AUTH          OK | ERR invalid_credentials
 any           ERR <message>
 ```
+
 Error messages: `missing_key`, `missing_tag`, `missing_tags`, `missing_keys`, `empty_tags`, `empty_keys`, `invalid_ttl`, `invalid_amount`, `key_too_long`, `value_too_large`, `too_many_tags`, `tag_too_long`, `value is not an integer`, `integer overflow`, `unknown_command`, `unauthorized`, `invalid_credentials`, `line_too_long` (the connection is closed after this one).
 
-### TCP Protocol Examples
+### TCP protocol examples
+
 Example session (using `nc` and showing literal tabs as ↹ for clarity):
+
 ```
 PUT↹user:1↹60000↹users,trial↹hello world
 OK
@@ -1042,7 +1107,8 @@ GET↹user:1
 NF
 ```
 
-### Command Details
+### Command details
+
 - **PUT**: Store/update a value (upsert)
 - **ADD**: Atomically add only if key doesn't exist (returns ADDED/EXISTS)
 - **INCR**: Atomically increment numeric value (by=1 if omitted, creates if not exists)
@@ -1064,9 +1130,7 @@ Notes:
 - **Pipelining:** you may send many commands without waiting. Responses come back in order, and the server writes a batch of responses with a single system call.
 - A line may be at most roughly `max_value_length + max_key_length × (max_tags_per_entry + 1)` bytes (about 1.1 MB with defaults).
 
----
-
-## 🟥 Redis Compatibility
+## Redis compatibility
 
 TagCache speaks the Redis protocol (RESP2) on port 6379 (`server.redis_port`, `REDIS_PORT`; `0` disables it). Redis clients and tools such as `redis-cli` and `redis-benchmark` can connect without changes, as long as the application only uses **string commands**.
 
@@ -1107,9 +1171,7 @@ Client configuration is the usual Redis one: host, port 6379, the TagCache passw
 - `INFO` reports `redis_version:7.0.0` so client libraries that check the version keep working.
 - All ports share one keyspace: a key written with Redis `SET` is readable with HTTP `/get` and TCP `GET`, and can be tagged with `TC.TAG`.
 
----
-
-## 🤖 AI Agents (MCP)
+## AI agents (MCP)
 
 The `tagcache` binary doubles as a [Model Context Protocol](https://modelcontextprotocol.io) server, so coding agents can inspect and manage a running cache: find keys by tag or prefix, read values, check hit rate and memory, store values, invalidate by tag.
 
@@ -1120,13 +1182,11 @@ claude mcp add tagcache --env TAGCACHE_USERNAME=admin --env TAGCACHE_PASSWORD=pa
 
 Everywhere else it is the same three facts: command `tagcache`, arguments `["mcp"]`, and the `TAGCACHE_USERNAME` / `TAGCACHE_PASSWORD` environment variables. Add `--read-only` to let the agent look but not touch. Copy-paste setup for Claude Code, Claude Desktop, Codex, Cursor, VS Code and GitHub Copilot, Windsurf, Zed, Gemini CLI and any other MCP client is in **[docs/guide/mcp.md](docs/guide/mcp.md)**.
 
-## 📦 Client Libraries
+## Client libraries
 
-Clients with the same methods in every language, in [`sdk/`](sdk): Rust, JavaScript/TypeScript, Python, Go, .NET (with ASP.NET Core integration), Java, Kotlin, PHP, Swift and Mojo. The shared behaviour is described in [`sdk/README.md`](sdk/README.md). Redis clients need none of these: see [Redis Compatibility](#-redis-compatibility).
+Clients with the same methods in every language, in [`sdk/`](sdk): Rust, JavaScript/TypeScript, Python, Go, .NET (with ASP.NET Core integration), Java, Kotlin, PHP, Swift and Mojo. The shared behaviour is described in [`sdk/README.md`](sdk/README.md). Redis clients need none of these: see [Redis Compatibility](#redis-compatibility).
 
----
-
-## 🧩 Clustering
+## Clustering
 
 One server holds as much as its memory allows. A cluster spreads the keys over several servers, so capacity and throughput grow with every node you add.
 
@@ -1186,36 +1246,42 @@ redis-cli -c -h 10.0.0.1 -a password set user:42 hello   # -c = cluster mode
 | Speed of forwarded requests | A request that arrives at the wrong node costs an extra hop. For full speed use a Redis Cluster client, which never needs forwarding. The `STATS` command of the TCP protocol reports the connected node only. |
 | `tags` in `/stats` | Summed over nodes, so a tag used on three nodes counts three times. |
 
----
+## Docker image
 
-## 🐳 Docker
-Build image (builds the dashboard and the server):
+Build the image yourself (this builds the dashboard and the server):
+
 ```bash
 docker build -t tagcache:latest .
 ```
+
 Run:
+
 ```bash
 docker run --rm -p 8888:8888 -p 127.0.0.1:1984:1984 -p 6379:6379 tagcache:latest
 ```
+
 Environment overrides:
+
 ```bash
 docker run -e NUM_SHARDS=64 -e CLEANUP_INTERVAL_MS=5000 -e TAGCACHE_PASSWORD=change-me \
   -p 8888:8888 -p 127.0.0.1:1984:1984 -p 6379:6379 tagcache:latest
 ```
+
 The image keeps its configuration in `/data/tagcache.conf`; mount a volume at `/data` to keep settings across containers. The examples publish port 1984 on `127.0.0.1` only because that protocol is not authenticated; other containers can still reach it over a shared Docker network.
 
-## PHP Example
+## PHP example
+
 Provided under `examples/php/test.php`:
+
 ```bash
 php examples/php/test.php
 ```
+
 Set `TAGCACHE_URL` for a custom base URL, and `TAGCACHE_USER` / `TAGCACHE_PASS` for credentials (default `admin` / `password`).
 
----
+## Performance testing
 
-## 📊 Performance Testing
-
-### 🏁 Compared with other caches
+### Compared with other caches
 
 Thousand operations per second, average of three 10-second rounds, measured with `memtier_benchmark` (200 connections, 100-byte values, 100k keys). Higher is better.
 
@@ -1231,9 +1297,9 @@ Thousand operations per second, average of three 10-second rounds, measured with
 
 How to read this: every server ran as a Docker container in the same Linux VM on one Apple M4 Max laptop, one at a time, pinned to 6 cores with the load generator on 4 others, persistence off, 6 threads for the multi-threaded servers, default settings otherwise. TagCache ran with authentication on; the others without. The unpipelined columns are close together because the load generator, not the server, is the limit there. A laptop VM is not a production server: treat the table as a relative comparison on one machine and measure on your own hardware before relying on it.
 
-### 🚀 Built-in TCP Benchmark Tool
+### Built-in TCP benchmark tool
 
-TagCache includes `bench_tcp`, a high-performance benchmarking tool that's **available in all distributions**:
+`bench_tcp` ships with every distribution:
 
 ```bash
 # Basic benchmark (default: 127.0.0.1:1984, 32 connections, 10 seconds, GET)
@@ -1250,7 +1316,8 @@ bench_tcp --mode get    # Test GET operations (default)
 bench_tcp --ttl 30000 --keys 1000 --duration 5
 ```
 
-#### Example Output:
+#### Example output
+
 ```
 Benchmark config: host=127.0.0.1 port=1984 conns=32 duration=10s keys=100 mode=get ttl_ms=60000
 Results:
@@ -1259,7 +1326,8 @@ Throughput: 187785.90 ops/sec
 Latency (microseconds): min 19.4 p50 166.2 p90 224.4 p95 244.6 p99 289.9 max 914.4 avg 170.2
 ```
 
-#### Benchmark Options:
+#### Benchmark options
+
 - `--host`, `--port` - Server address (default: 127.0.0.1, 1984)
 - `--conns` - Concurrent connections (default: 32)
 - `--duration` - Seconds to run (default: 10)
@@ -1269,15 +1337,10 @@ Latency (microseconds): min 19.4 p50 166.2 p90 224.4 p95 244.6 p99 289.9 max 914
 
 `bench_tcp` sends one command per round trip on each connection, so it measures request/response latency. Clients that pipeline (send several commands before reading) get far higher throughput. The Redis port can be measured with the standard tool: `redis-benchmark -p 6379 -a password -t set,get -P 16`.
 
-**Installation Verification**: After installing TagCache from any source, `bench_tcp` should be immediately available:
-```bash
-# Verify installation
-which bench_tcp
-bench_tcp --help
-```
+### HTTP benchmarking via wrk
 
-### 🌐 HTTP Benchmarking via wrk
 `put.lua`:
+
 ```lua
 wrk.method = "POST"
 wrk.path   = "/put"
@@ -1288,11 +1351,15 @@ function request()
   return wrk.format(nil, nil, nil, '{"key":"k'..k..'","value":"v","tags":["t"],"ttl_ms":60000}')
 end
 ```
+
 Run:
+
 ```bash
 wrk -t8 -c64 -d10s -s put.lua http://127.0.0.1:8888
 ```
+
 `get.lua`:
+
 ```lua
 math.randomseed(os.time())
 wrk.headers["Authorization"] = "Basic YWRtaW46cGFzc3dvcmQ="  -- admin:password
@@ -1301,12 +1368,15 @@ function request()
   return wrk.format("GET", "/get/k"..k)
 end
 ```
+
 Run:
+
 ```bash
 wrk -t8 -c64 -d10s -s get.lua http://127.0.0.1:8888
 ```
 
-## Performance Tuning
+## Performance tuning
+
 - Increase `NUM_SHARDS` to reduce contention (power of 2 often helps hash distribution)
 - Use `RUSTFLAGS="-C target-cpu=native"` for maximum local CPU optimizations
 - Pin process / adjust OS networking (e.g. `ulimit -n`, TCP backlog) for very high concurrency
@@ -1314,45 +1384,47 @@ wrk -t8 -c64 -d10s -s get.lua http://127.0.0.1:8888
 - Pipeline commands on the TCP and Redis ports: the server answers a batch with a single write
 - `/keys`, `/search` without tags, Redis `KEYS`/`SCAN` and each sweep scan the whole cache; avoid calling them in hot paths on large caches
 
-## Limitations / Roadmap
+## Limitations
+
 - No persistence (in-memory only)
 - The memory limit counts keys, values, tags and a per-key estimate, not the whole process: leave headroom (see [Memory limit and eviction](#memory-limit-and-eviction))
-- Clustering is sharding only: no replicas, no failover, and the node list is fixed at start (see [Clustering](#-clustering))
+- Clustering is sharding only: no replicas, no failover, and the node list is fixed at start (see [Clustering](#clustering))
 - In a cluster, requests that reach the wrong node are forwarded at a fraction of direct speed; use a Redis Cluster client for full throughput
 - Keys and values are UTF-8 text; there is no binary protocol or compression
 - Authentication on the native TCP protocol is off by default (`security.tcp_require_auth`), and no listener offers TLS (use a private network or a TLS proxy)
-- Redis compatibility covers string commands only (see [Redis Compatibility](#-redis-compatibility))
+- Redis compatibility covers string commands only (see [Redis Compatibility](#redis-compatibility))
 - `security.rate_limit_per_minute` and `security.allowed_ips` are not enforced yet
 - Tag cardinality not bounded (monitor memory usage with many distinct tags)
 
----
+## Development
 
-## 🔧 Development
 Run in debug:
+
 ```bash
 cargo run
 ```
+
 Run the tests:
+
 ```bash
 cargo test
 ```
+
 Run benchmarks (release recommended):
+
 ```bash
 cargo build --release
 ./target/release/bench_tcp --mode get --conns 32 --duration 5 --keys 5000
 ```
 
+## Contributing
+
+Issues and pull requests are welcome. TagCache is also on [Open Collective](https://opencollective.com/tagcache).
+
 ## License
-MIT License - see [LICENSE](LICENSE) file for details.
 
----
+MIT. See [LICENSE](LICENSE).
 
-## 👨‍💻 Author
+## Author
 
-**Md. Aminul Islam Sarker**
-- 📧 Email: [aminshamim@gmail.com](mailto:aminshamim@gmail.com)
-- 💼 LinkedIn: [https://www.linkedin.com/in/aminshamim/](https://www.linkedin.com/in/aminshamim/)
-- 🐙 GitHub: [@aminshamim](https://github.com/aminshamim)
-
----
-PRs and issues welcome!
+**Md. Aminul Islam Sarker** · [GitHub](https://github.com/aminshamim) · [LinkedIn](https://www.linkedin.com/in/aminshamim/) · [Email](mailto:aminshamim@gmail.com)
