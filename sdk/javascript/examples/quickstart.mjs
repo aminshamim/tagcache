@@ -1,6 +1,6 @@
 // Run with a TagCache server on localhost:  npm run build && node examples/quickstart.mjs
 
-import { TagCache } from "../dist/index.js"; // in your project: import { TagCache } from "tagcache";
+import { TagCache } from "../dist/index.js"; // in your project: import { TagCache } from "tagcache-client";
 
 const cache = new TagCache({ url: "http://127.0.0.1:8888", username: "admin", password: "password" });
 

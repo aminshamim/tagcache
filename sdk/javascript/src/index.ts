@@ -1,7 +1,7 @@
 /**
  * Client for TagCache, the in-memory cache with tag-based invalidation.
  *
- *     import { TagCache } from "tagcache";
+ *     import { TagCache } from "tagcache-client";
  *
  *     const cache = new TagCache({ username: "admin", password: "password" });
  *     await cache.set("user:42", "Ada", { tags: ["users"], ttl: 60 });
