@@ -144,6 +144,23 @@ jobs:
         if: failure()
         run: sudo journalctl -u tagcache --no-pager | tail -50
 
+  installer:
+    name: One-line installer (${{ matrix.os }})
+    needs: [plan, apt]   # after apt, so the repository already offers this version
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install as the docs say
+        run: curl -fsSL https://aminshamim.github.io/tagcache/install.sh | sudo sh
+      - run: sudo systemctl enable --now tagcache
+      - run: sh scripts/verify-install.sh "$VERSION"
+
   rpm:
     name: .rpm with systemd (${{ matrix.image }}, ${{ matrix.arch }})
     needs: plan
