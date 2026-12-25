@@ -53,12 +53,12 @@ To keep it on this machine only, with its own password:
   cfg() { sudo -u tagcache env TAGCACHE_CONFIG=/var/lib/tagcache/tagcache.conf tagcache config set "$@"; }
   cfg server.bind_address 127.0.0.1
   cfg security.tcp_require_auth true
-  cfg authentication.password 'choose-a-password'
+  read -rsp 'New password: ' PW && echo && cfg authentication.password "$PW"; unset PW
 
 MSG
 if [ -d /run/systemd/system ]; then
   echo "Start it:   sudo systemctl enable --now tagcache"
 else
-  echo "Start it:   tagcache server"
+  echo "Start it:   sudo -u tagcache env TAGCACHE_CONFIG=/var/lib/tagcache/tagcache.conf tagcache server"
 fi
 echo "Dashboard:  http://localhost:8888"
