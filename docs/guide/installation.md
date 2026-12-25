@@ -68,6 +68,14 @@ tagcache --version
 
 ## Debian/Ubuntu (APT)
 ```bash
+curl -fsSL https://aminshamim.github.io/tagcache/install.sh | sudo sh
+```
+One command: it adds the signed TagCache repository and installs the package. From then on
+`sudo apt install tagcache` and `sudo apt upgrade` work as for any other package.
+[Read the script](https://github.com/aminshamim/tagcache/blob/main/docs/public/install.sh) before running it if you like.
+
+The same thing by hand:
+```bash
 # Add the TagCache repository (once)
 curl -fsSL https://aminshamim.github.io/tagcache/apt/tagcache.gpg \
   | sudo tee /usr/share/keyrings/tagcache.gpg >/dev/null
