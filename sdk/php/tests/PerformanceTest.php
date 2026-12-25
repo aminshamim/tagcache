@@ -21,7 +21,7 @@ class PerformanceTest extends TestCase
     {
         $this->client = new Client(new Config([
             'transport' => HttpTransport::class,
-            'base_url' => 'http://localhost:8080',
+            'base_url' => 'http://localhost:8888',
             'timeout_ms' => 10000,
             'max_retries' => 1,
         ]));
@@ -51,7 +51,7 @@ class PerformanceTest extends TestCase
         // Measure individual puts
         $start = microtime(true);
         foreach ($values as $key => $value) {
-            $this->client->put($key, $value, ['performance'], 300);
+            $this->client->put($key, $value, ['performance'], 300_000); // TTL is in milliseconds
         }
         $individualTime = microtime(true) - $start;
         
@@ -92,7 +92,7 @@ class PerformanceTest extends TestCase
             for ($k = 0; $k < $keysPerTag; $k++) {
                 $key = "perf:tag:$t:$k:" . uniqid();
                 $allKeys[] = $key;
-                $this->client->put($key, "value-$t-$k", [$tag, 'performance'], 300);
+                $this->client->put($key, "value-$t-$k", [$tag, 'performance'], 300_000); // TTL is in milliseconds
             }
         }
         
@@ -129,7 +129,7 @@ class PerformanceTest extends TestCase
         foreach ($prefixes as $prefix) {
             for ($i = 0; $i < $keysPerPrefix; $i++) {
                 $key = $prefix . sprintf('%04d', $i) . ":$testId";
-                $this->client->put($key, "value-$i", ['search-perf'], 300);
+                $this->client->put($key, "value-$i", ['search-perf'], 300_000); // TTL is in milliseconds
             }
         }
         
@@ -162,7 +162,7 @@ class PerformanceTest extends TestCase
             
             // Measure put
             $start = microtime(true);
-            $this->client->put($key, $value, ['large-perf'], 300);
+            $this->client->put($key, $value, ['large-perf'], 300_000); // TTL is in milliseconds
             $putTime = microtime(true) - $start;
             
             // Measure get
@@ -207,7 +207,7 @@ class PerformanceTest extends TestCase
             $key = "pool:test:$i:" . uniqid();
             
             // Mix of operations
-            $this->client->put($key, "value-$i", ['pool-test'], 60);
+            $this->client->put($key, "value-$i", ['pool-test'], 60_000); // TTL is in milliseconds
             $this->assertSame("value-$i", $this->client->get($key));
             $this->client->delete($key);
         }
@@ -232,7 +232,7 @@ class PerformanceTest extends TestCase
             $key = "memory:test:$i:" . uniqid();
             $value = str_repeat('x', 1000);
             
-            $this->client->put($key, $value, ['memory-test'], 60);
+            $this->client->put($key, $value, ['memory-test'], 60_000); // TTL is in milliseconds
             $this->client->get($key);
             $this->client->delete($key);
             

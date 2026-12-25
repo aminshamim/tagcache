@@ -47,9 +47,9 @@ export function MemoryGauge() {
 
   // Color based on usage percentage
   const getColor = (percentage: number) => {
-    if (percentage < 60) return '#10b981'; // Green
-    if (percentage < 80) return '#f59e0b'; // Amber
-    return '#ef4444'; // Red
+    if (percentage < 60) return '#5ee07f'; // Green
+    if (percentage < 80) return '#f2c14e'; // Amber
+    return '#f87171'; // Red
   };
 
   const gaugeColor = getColor(usagePercentage);
@@ -69,8 +69,8 @@ export function MemoryGauge() {
   };
 
   return (
-    <div className="bg-white rounded-xl p-6 shadow-sm">
-      <h3 className="text-sm font-medium text-gray-600 mb-4">Memory Usage</h3>
+    <div className="bg-surface rounded-xl p-6 shadow-none">
+      <h3 className="text-sm font-medium text-gray-600 mb-4">System memory</h3>
 
       <div className="flex flex-col items-center">
         {/* Circular Gauge */}
@@ -82,7 +82,7 @@ export function MemoryGauge() {
               cy={size / 2}
               r={radius}
               fill="none"
-              stroke="#e5e7eb"
+              stroke="rgba(255,255,255,0.1)"
               strokeWidth={strokeWidth}
             />
             {/* Progress circle */}
@@ -128,16 +128,16 @@ export function MemoryGauge() {
         <div className="mt-3 text-xs">
           <div className={`inline-flex items-center px-2 py-1 rounded-full ${
             usagePercentage < 60
-              ? 'bg-green-100 text-green-800'
+              ? 'bg-brand-primary/10 text-brand-primary'
               : usagePercentage < 80
-                ? 'bg-amber-100 text-amber-800'
+                ? 'bg-brand-amber/10 text-brand-amber'
                 : 'bg-red-100 text-red-800'
           }`}>
             <div className={`w-2 h-2 rounded-full mr-2 ${
               usagePercentage < 60
-                ? 'bg-green-500'
+                ? 'bg-brand-primary'
                 : usagePercentage < 80
-                  ? 'bg-amber-500'
+                  ? 'bg-brand-amber'
                   : 'bg-red-500'
             }`}></div>
             {usagePercentage < 60 ? 'Normal' : usagePercentage < 80 ? 'Warning' : 'Critical'}

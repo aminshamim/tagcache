@@ -1,6 +1,6 @@
 class Tagcache < Formula
   desc "Lightweight, sharded, tag-aware in-memory cache server"
-  homepage "https://github.com/aminshamim/tagcache"
+  homepage "https://tagcache.hrr.bd"
   version "1.0.6"
   license "MIT"
   
@@ -33,7 +33,7 @@ class Tagcache < Formula
       bin.install "bench_tcp"
     end
     
-    # Install example configuration
+    # Directories for the config file (created on first start), data and logs
     (etc/"tagcache").mkpath
     (var/"lib/tagcache").mkpath
     (var/"log/tagcache").mkpath
@@ -41,7 +41,7 @@ class Tagcache < Formula
 
   service do
     run [opt_bin/"tagcache"]
-    environment_variables PORT: "8080", TCP_PORT: "1984", NUM_SHARDS: "16"
+    environment_variables TAGCACHE_CONFIG: etc/"tagcache/tagcache.conf"
     keep_alive true
     log_path var/"log/tagcache/tagcache.log"
     error_log_path var/"log/tagcache/tagcache.log"

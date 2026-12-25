@@ -11,7 +11,7 @@ final class HttpTransportTest extends TestCase
     {
         $t = new HttpTransport(new Config([
             'http' => [
-                'base_url' => 'http://localhost:8080',
+                'base_url' => 'http://localhost:8888',
                 'timeout_ms' => 1000
             ],
             'auth' => [
@@ -27,7 +27,7 @@ final class HttpTransportTest extends TestCase
         // Test that our Guzzle implementation is properly configured
         $config = new Config([
             'http' => [
-                'base_url' => 'http://localhost:8080',
+                'base_url' => 'http://localhost:8888',
                 'timeout_ms' => 2000
             ],
             'auth' => [
@@ -51,7 +51,7 @@ final class HttpTransportTest extends TestCase
         // Test with invalid credentials to ensure auth failures don't retry
         $config = new Config([
             'http' => [
-                'base_url' => 'http://localhost:8080',
+                'base_url' => 'http://localhost:8888',
                 'timeout_ms' => 1000,
                 'max_retries' => 3, // Set retries to ensure we can test this
             ],
@@ -122,7 +122,7 @@ final class HttpTransportTest extends TestCase
         // Test with native serializer (should always work)
         $nativeConfig = new Config([
             'http' => [
-                'base_url' => 'http://localhost:8080',
+                'base_url' => 'http://localhost:8888',
                 'timeout_ms' => 1000,
                 'serializer' => 'native'
             ],
@@ -138,7 +138,7 @@ final class HttpTransportTest extends TestCase
         // Test invalid serializer falls back to native (no exception)
         $invalidConfig = new Config([
             'http' => [
-                'base_url' => 'http://localhost:8080',
+                'base_url' => 'http://localhost:8888',
                 'timeout_ms' => 1000,
                 'serializer' => 'nonexistent'
             ],

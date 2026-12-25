@@ -46,6 +46,8 @@ typedef struct _tc_client_config {
     int keep_alive_idle;        // Keep-alive idle time (seconds)
     int keep_alive_interval;    // Keep-alive probe interval (seconds)
     int keep_alive_count;       // Keep-alive probe count
+    char *auth_cmd;             // "AUTH\t[user\t]pass\n" sent once on every new connection (NULL = no auth)
+    size_t auth_cmd_len;
 } tc_client_config;
 
 typedef struct _tc_tcp_conn {

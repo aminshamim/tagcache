@@ -10,17 +10,13 @@ User=tagcache
 Group=tagcache
 WorkingDirectory=/var/lib/tagcache
 ExecStart=/usr/bin/tagcache
-ExecReload=/bin/kill -HUP $MAINPID
-KillMode=process
 Restart=always
 RestartSec=5
 
-# Environment variables
-Environment=PORT=8080
-Environment=TCP_PORT=1984
-Environment=NUM_SHARDS=16
-Environment=CLEANUP_INTERVAL_MS=60000
-Environment=LOG_LEVEL=info
+# Settings live in this file (created with defaults on first start). Edit it with:
+#   sudo -u tagcache env TAGCACHE_CONFIG=/var/lib/tagcache/tagcache.conf tagcache config set <section.key> <value>
+# then: sudo systemctl restart tagcache
+Environment=TAGCACHE_CONFIG=/var/lib/tagcache/tagcache.conf
 
 # Security settings
 NoNewPrivileges=true

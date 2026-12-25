@@ -1,0 +1,32 @@
+# A three-node TagCache cluster on one machine, for trying clustering out.
+#
+#   docker compose -f docker/cluster/docker-compose.yml up --build
+#
+# Dashboard and HTTP API: http://localhost:8881 (or 8882, 8883: any node answers for the whole cluster).
+# Redis Cluster clients: start from localhost:6381. The nodes announce themselves as
+# 127.0.0.1:6381-6383, so this file is for clients running on this machine. For real
+# deployments give every node its own host and put its reachable address in CLUSTER_NODES.
+#
+# Each node listens on different ports so the ports inside and outside the containers match
+# (clients are sent to the announced address).
+
+x-node: &node
+  build: ../..
+  network_mode: host   # Linux. On Docker Desktop (macOS/Windows) enable "host networking" in settings.
+  restart: unless-stopped
+
+x-env: &env
+  TAGCACHE_PASSWORD: change-me
+  CLUSTER_SECRET: change-me-at-least-16-chars
+  CLUSTER_NODES: "a=127.0.0.1:8881:1981:6381,b=127.0.0.1:8882:1982:6382,c=127.0.0.1:8883:1983:6383"
+
+services:
+  a:
+    <<: *node
+    environment: { <<: *env, CLUSTER_NODE: a, PORT: 8881, TCP_PORT: 1981, REDIS_PORT: 6381 }
+  b:
+    <<: *node
+    environment: { <<: *env, CLUSTER_NODE: b, PORT: 8882, TCP_PORT: 1982, REDIS_PORT: 6382 }
+  c:
+    <<: *node
+    environment: { <<: *env, CLUSTER_NODE: c, PORT: 8883, TCP_PORT: 1983, REDIS_PORT: 6383 }

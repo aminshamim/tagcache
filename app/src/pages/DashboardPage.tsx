@@ -4,8 +4,45 @@ import { useAuthStore } from '../store/auth';
 import { TagDistribution } from '../components/TagDistribution';
 import { CpuGauge } from '../components/CpuGauge';
 import { MemoryGauge } from '../components/MemoryGauge';
+import { Link } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useKeys, selectKey, openForm } from '../store/ui';
+import { formatBytes, formatDuration, timeAgo } from '../utils/format';
 
-interface Stats { hits:number; misses:number; puts:number; invalidations:number; hit_ratio:number; items?:number; bytes?:number; tags?:number; shard_count?:number; shard_items?:number[]; shard_bytes?:number[] }
+interface Stats { hits:number; misses:number; puts:number; invalidations:number; hit_ratio:number; items?:number; bytes?:number; tags?:number; evictions?:number; used_memory?:number; max_memory?:number; shard_count?:number; shard_items?:number[]; shard_bytes?:number[] }
+
+interface ClusterNodeInfo { name: string; host: string; http_port: number; redis_port: number; slots: [number, number]; self: boolean; up: boolean; items: number | null; used_memory: number | null }
+
+/** The nodes of the cluster and how each is doing. Renders nothing on a single server. */
+function ClusterNodes() {
+  const { data } = useQuery({ queryKey: ['cluster'], queryFn: async () => (await api.get('/cluster')).data as { enabled: boolean; nodes: ClusterNodeInfo[] }, refetchInterval: 5000 });
+  if (!data?.enabled) return null;
+  const down = data.nodes.filter(n => !n.up).length;
+  return (
+    <div className="dashboard-card p-6">
+      <div className="flex items-baseline justify-between mb-4">
+        <h2 className="text-lg font-semibold text-gray-800">Cluster <span className="text-xs font-normal text-gray-500">· {data.nodes.length} nodes sharing the keys; the figures above are totals</span></h2>
+        <span className={`text-sm ${down ? 'text-red-400' : 'text-brand-primary'}`}>{down ? `${down} not answering` : 'All nodes answering'}</span>
+      </div>
+      <table className="w-full text-sm">
+        <thead><tr className="text-left text-xs uppercase tracking-wider text-gray-500"><th className="pb-2 font-medium">Node</th><th className="pb-2 font-medium">Address</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium text-right">Keys</th><th className="pb-2 font-medium text-right">Data stored</th><th className="pb-2 font-medium text-right">Share of keyspace</th></tr></thead>
+        <tbody className="divide-y divide-line">
+          {data.nodes.map(n => (
+            <tr key={n.name}>
+              <td className="py-2 font-mono text-ink">{n.name}{n.self && <span className="ml-2 font-sans text-xs text-gray-500">this node</span>}</td>
+              <td className="py-2 font-mono text-gray-500">{n.host}:{n.http_port}</td>
+              <td className={`py-2 ${n.up ? 'text-brand-primary' : 'text-red-400'}`}>{n.up ? 'Up' : 'Not answering'}</td>
+              <td className="py-2 text-right tabular-nums text-ink">{n.items?.toLocaleString() ?? '–'}</td>
+              <td className="py-2 text-right tabular-nums text-ink">{n.used_memory != null ? formatBytes(n.used_memory) : '–'}</td>
+              <td className="py-2 text-right tabular-nums text-gray-500" title={`Hash slots ${n.slots[0]}–${n.slots[1]}`}>{(((n.slots[1] - n.slots[0] + 1) / 16384) * 100).toFixed(1)}%</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {down > 0 && <p className="text-xs text-gray-500 mt-3">Keys owned by a node that is not answering are unavailable until it is back. Tag invalidation still runs on the others.</p>}
+    </div>
+  );
+}
 
 export default function DashboardPage() {
   const [stats,setStats] = useState<Stats|null>(null);
@@ -13,6 +50,7 @@ export default function DashboardPage() {
   const prevStatsRef = useRef<Stats|null>(null);
   
   const token = useAuthStore(s=>s.token);
+  const recent = (useKeys().data ?? []).slice(0, 6);
   useEffect(()=>{
     let active=true;
     const fetchStats=async()=>{
@@ -52,7 +90,7 @@ export default function DashboardPage() {
   useEffect(()=>{ prevStatsRef.current = stats; },[stats]);
 
   function RatesChart(){
-    if(history.length<2) return <div className="h-48 flex items-center justify-center text-sm text-gray-500">Collecting data...</div>;
+    if(history.length<2) return <div className="h-48 flex items-center justify-center text-sm text-gray-500">Waiting for a few seconds of activity…</div>;
     const w=720, h=160, pad=6;
     const recent = history;
     // compute per-second rates
@@ -99,15 +137,15 @@ export default function DashboardPage() {
           {/* Line chart area */}
           <g>
             {Array.from({length:gridLines+1}).map((_,i)=>{
-              const y = (i/gridLines)*h; return <line key={i} x1={0} x2={w} y1={y} y2={y} stroke="#f1f5f9" strokeWidth={1}/>; })}
-            <path d={paths.hits} stroke="#10b981" fill="none" strokeWidth={2} />
-            <path d={paths.misses} stroke="#ef4444" fill="none" strokeWidth={2} />
-            <path d={paths.puts} stroke="#6366f1" fill="none" strokeWidth={2} />
-            <path d={paths.inv} stroke="#f59e0b" fill="none" strokeWidth={2} strokeDasharray="4 4" />
+              const y = (i/gridLines)*h; return <line key={i} x1={0} x2={w} y1={y} y2={y} stroke="rgba(255,255,255,0.06)" strokeWidth={1}/>; })}
+            <path d={paths.hits} stroke="#5ee07f" fill="none" strokeWidth={2} />
+            <path d={paths.misses} stroke="#f87171" fill="none" strokeWidth={2} />
+            <path d={paths.puts} stroke="#e08bf7" fill="none" strokeWidth={2} />
+            <path d={paths.inv} stroke="#f2c14e" fill="none" strokeWidth={2} strokeDasharray="4 4" />
           </g>
           {/* Histogram area */}
           <g transform={`translate(0,${h+20})`}>
-            <rect x={0} y={0} width={w} height={barH} fill="#f8fafc" />
+            <rect x={0} y={0} width={w} height={barH} fill="#0a1913" />
             {points.map((p,i)=>{
               const total = totals[i];
               const x = pad + i*(barWidth+barGap);
@@ -122,104 +160,109 @@ export default function DashboardPage() {
                 return <rect key={color} x={x} y={yCursor} width={barWidth} height={hSeg} fill={color} rx={1} />;
               };
               const segments = [
-                seg(p.hit_r,'#10b981'),
-                seg(p.miss_r,'#ef4444'),
-                seg(p.put_r,'#6366f1'),
-                seg(p.inv_r,'#f59e0b')
+                seg(p.hit_r,'#5ee07f'),
+                seg(p.miss_r,'#f87171'),
+                seg(p.put_r,'#e08bf7'),
+                seg(p.inv_r,'#f2c14e')
               ].filter(Boolean);
               if(segments.length===0){
                 // draw a minimal placeholder bar to indicate time slot with zero ops
-                return <rect key={p.ts} x={x} y={barH-5} width={barWidth} height={3} fill="#e2e8f0" rx={1} />;
+                return <rect key={p.ts} x={x} y={barH-5} width={barWidth} height={3} fill="rgba(255,255,255,0.08)" rx={1} />;
               }
               return <g key={p.ts}>{segments}</g>;
             })}
             {/* axis line */}
-            <line x1={0} x2={w} y1={barH-1} y2={barH-1} stroke="#e2e8f0" />
-            <text x={pad} y={12} fontSize={10} fill="#64748b">ops/sec histogram (stacked)</text>
-            <text x={w-pad} y={12} fontSize={10} textAnchor="end" fill="#64748b">max {maxTotal.toFixed(1)}/s</text>
+            <line x1={0} x2={w} y1={barH-1} y2={barH-1} stroke="rgba(255,255,255,0.08)" />
+            <text x={pad} y={12} fontSize={10} fill="#9fb8aa">ops/sec histogram (stacked)</text>
+            <text x={w-pad} y={12} fontSize={10} textAnchor="end" fill="#9fb8aa">max {maxTotal.toFixed(1)}/s</text>
           </g>
         </svg>
         <div className="flex flex-wrap gap-4 mt-2 text-xs text-gray-600">
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#10b981]"></span>hits</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#ef4444]"></span>misses</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#6366f1]"></span>writes</span>
-          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#f59e0b]"></span>invalidations</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#5ee07f]"></span>hits</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#f87171]"></span>misses</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#e08bf7]"></span>writes</span>
+          <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#f2c14e]"></span>invalidations</span>
           <span className="ml-auto text-gray-500">max line {maxRate.toFixed(1)}/s</span>
         </div>
       </div>
     );
   }
 
+  const tile = (label: string, value: React.ReactNode, note: React.ReactNode) => (
+    <div className="p-5">
+      <div className="eyebrow">{label}</div>
+      <div className="font-display text-4xl font-bold text-brand-primary mt-2 tabular-nums">{value}</div>
+      <div className="text-xs text-gray-500 mt-1.5">{note}</div>
+    </div>
+  );
+  const reads = stats ? stats.hits + stats.misses : 0;
+
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-xl p-6 shadow-sm">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-gray-800">Cache Overview (Rates)</h2>
-          <span className="text-xs text-gray-500">live {history.length>0 && 'last '+(history.length*4/60).toFixed(1)+' min'}</span>
-        </div>
-        <RatesChart />
-        <div className="mt-4 flex flex-wrap gap-6 text-xs text-gray-600">
-          <div>Hit Ratio <span className="font-semibold text-gray-800">{stats? (stats.hit_ratio*100).toFixed(2)+'%':'—'}</span></div>
-          <div>Total Hits <span className="font-semibold text-gray-800">{stats?.hits ?? '—'}</span></div>
-            <div>Total Misses <span className="font-semibold text-gray-800">{stats?.misses ?? '—'}</span></div>
-          <div>Writes <span className="font-semibold text-gray-800">{stats?.puts ?? '—'}</span></div>
-          <div>Invalidations <span className="font-semibold text-gray-800">{stats?.invalidations ?? '—'}</span></div>
-          <div>Items <span className="font-semibold text-gray-800">{stats?.items ?? '—'}</span></div>
-          <div>Tags <span className="font-semibold text-gray-800">{stats?.tags ?? '—'}</span></div>
-          <div>Bytes <span className="font-semibold text-gray-800">{stats? ((stats.bytes||0)/1024).toFixed(1)+' KB':'—'}</span></div>
-        </div>
+      <div>
+        <h1 className="text-3xl font-bold text-ink">Overview</h1>
+        <p className="text-sm text-gray-500 mt-1">How the cache is doing right now. Numbers update every few seconds.</p>
+      </div>
+      {err && <div role="alert" className="text-red-400 text-sm bg-red-50 border border-red-100 rounded-lg p-3">Could not load statistics: {err}</div>}
+
+      <div className="dashboard-card grid grid-cols-2 lg:grid-cols-4 divide-x divide-y lg:divide-y-0 divide-line">
+        {tile('Hit rate', stats ? (reads ? (stats.hit_ratio * 100).toFixed(1) + '%' : '—') : '…',
+          reads ? <>{stats!.hits.toLocaleString()} of {reads.toLocaleString()} reads found their key</> : 'No reads yet')}
+        {tile('Keys', stats?.items?.toLocaleString() ?? '…', <Link to="/ui/keys" className="text-brand-primary hover:underline">Browse keys →</Link>)}
+        {tile('Tags', stats?.tags?.toLocaleString() ?? '…', <Link to="/ui/tags" className="text-brand-primary hover:underline">Manage tags →</Link>)}
+        {tile('Data stored', stats ? formatBytes(stats.used_memory ?? stats.bytes ?? 0) : '…', stats?.max_memory
+          ? <>of a {formatBytes(stats.max_memory)} limit · {(stats.evictions ?? 0).toLocaleString()} keys removed to make room · <Link to="/ui/settings" className="text-brand-primary hover:underline">change</Link></>
+          : <>No memory limit · <Link to="/ui/settings" className="text-brand-primary hover:underline">set one</Link></>)}
       </div>
 
-  <div className="grid grid-cols-4 gap-6">
-        <div className="col-span-2 bg-white rounded-xl shadow-sm p-6">
-          <h3 className="text-lg font-semibold text-gray-800 mb-4">Cache Dynamics</h3>
-          <div className="grid grid-cols-2 gap-6 text-sm">
-            <div className="p-4 rounded-lg bg-gradient-to-br from-brand-teal/10 to-brand-teal/5">
-              <div className="text-xs uppercase tracking-wide text-gray-500 mb-1">Hit Ratio</div>
-              <div className="text-3xl font-semibold text-gray-800">{stats? (stats.hit_ratio*100).toFixed(1)+'%':'—'}</div>
-              <div className="mt-2 text-xs text-gray-600">
-                {stats ? (
-                  <>
-                    <div>Reads <span className="font-medium text-gray-800">{(stats.hits + stats.misses).toLocaleString()}</span></div>
-                    <div className="text-gray-500">{stats.hits} hits / {stats.misses} misses</div>
-                  </>
-                ) : ''}
-              </div>
-            </div>
-            <div className="p-4 rounded-lg bg-gradient-to-br from-brand-purple/10 to-brand-purple/5">
-              <div className="text-xs uppercase tracking-wide text-gray-500 mb-1">Writes</div>
-              <div className="text-3xl font-semibold text-gray-800">{stats?.puts ?? '—'}</div>
-              <div className="mt-2 text-xs text-gray-500">Invalidations {stats?.invalidations ?? '—'}</div>
-            </div>
-            <div className="p-4 rounded-lg bg-gradient-to-br from-brand-blue/10 to-brand-blue/5">
-              <div className="text-xs uppercase tracking-wide text-gray-500 mb-1">Items</div>
-              <div className="text-3xl font-semibold text-gray-800">{stats?.items ?? '—'}</div>
-              <div className="mt-2 text-xs text-gray-500">Bytes {(stats?.bytes||0)/1024? ((stats?.bytes||0)/1024).toFixed(1)+' KB':'—'}</div>
-            </div>
-            <div className="p-4 rounded-lg bg-gradient-to-br from-brand-amber/10 to-brand-amber/5">
-              <div className="text-xs uppercase tracking-wide text-gray-500 mb-1">Tags</div>
-              <div className="text-3xl font-semibold text-gray-800">{stats?.tags !== undefined ? stats.tags : '—'}</div>
-              <div className="mt-2 text-xs text-gray-500">Avg/Tag {stats && stats.tags? ( (stats.items||0)/Math.max(1,stats.tags)).toFixed(1):'—'}</div>
-            </div>
-          </div>
+      <ClusterNodes />
+
+      <div className="dashboard-card p-6">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-gray-800">Requests per second</h2>
+          <span className="text-xs text-gray-500">{history.length > 1 ? `last ${Math.max(1, Math.round(history.length * 4 / 60))} min` : 'live'}</span>
         </div>
-        <div className="bg-white rounded-xl p-6 shadow-sm flex flex-col">
+        <RatesChart />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+        <div className="lg:col-span-2 dashboard-card p-6">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-lg font-semibold text-gray-800">Recently added</h2>
+            <Link to="/ui/keys" className="text-xs text-brand-primary hover:underline">View all keys →</Link>
+          </div>
+          {recent.length === 0 ? <div className="text-sm text-gray-500 py-6">No keys yet. <button className="text-brand-primary hover:underline" onClick={() => openForm({})}>Add one</button> to try it out.</div> : (
+            <ul>
+              {recent.map(k => (
+                <li key={k.key}>
+                  <button onClick={() => selectKey(k.key)} className="w-full flex items-center gap-3 py-2 px-2 -mx-2 rounded-lg text-left text-sm hover:bg-white/5">
+                    <span className="font-mono text-ink truncate flex-1" title={k.key}>{k.key}</span>
+                    <span className="text-xs text-gray-500 whitespace-nowrap">{k.ttl === null ? 'never expires' : `expires in ${formatDuration(k.ttl)}`}</span>
+                    <span className="text-xs text-gray-400 whitespace-nowrap w-16 text-right">{timeAgo(k.created_ms)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="dashboard-card p-6 flex flex-col">
           <MemoryGauge />
         </div>
-        <div className="bg-white rounded-xl p-6 shadow-sm flex flex-col">
+        <div className="dashboard-card p-6 flex flex-col">
           <CpuGauge />
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm p-6">
-        <h3 className="text-lg font-semibold text-gray-800 mb-4">Tag Distribution (Top)</h3>
+      <div className="dashboard-card p-6">
+        <h2 className="text-lg font-semibold text-gray-800">Most used tags</h2>
+        <p className="text-xs text-gray-500 mb-4">Bigger means more keys. Click a tag to see its keys.</p>
         <TagDistribution />
       </div>
 
       {stats?.shard_count && stats.shard_items && stats.shard_bytes && (
-        <div className="bg-white rounded-xl shadow-sm p-6">
+        <div className="dashboard-card p-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold text-gray-800">Shard Breakdown</h3>
+            <h2 className="text-lg font-semibold text-gray-800">Shards <span className="text-xs font-normal text-gray-500">· how keys are spread across internal partitions</span></h2>
             <span className="text-xs text-gray-500">{stats.shard_count} shards</span>
           </div>
           {(()=>{
@@ -227,7 +270,7 @@ export default function DashboardPage() {
             const maxShardItems = Math.max(...stats.shard_items!);
             const maxShardBytes = Math.max(...stats.shard_bytes!);
             function loadColor(load:number,max:number){
-              if(max<=0) return '#94a3b8';
+              if(max<=0) return '#9fb8aa';
               const r = Math.min(1, load/max);
               // Map load 0..1 to hue 140 (green) -> 25 (orange) -> 0 (red) for heavy
               const hue = r < 0.5 ? 140 - (r*2)*(140-80) : 80 - ((r-0.5)*2*55); // two‑segment curve
@@ -247,7 +290,7 @@ export default function DashboardPage() {
                   const maxShardItems = Math.max(...stats.shard_items!);
                   const maxShardBytes = Math.max(...stats.shard_bytes!);
                   function loadColor(load:number,max:number){
-                    if(max<=0) return '#94a3b8';
+                    if(max<=0) return '#9fb8aa';
                     const r = Math.min(1, load/max);
                     const hue = 140 - r*140; // 140 (green) -> 0 (red)
                     const sat = 65 + r*25; // 65%..90%
@@ -264,7 +307,7 @@ export default function DashboardPage() {
                     const prevBytes = prevStats?.shard_bytes?.[i];
                     const deltaIt = prevIt!==undefined? it - prevIt : 0;
                     const deltaB = prevBytes!==undefined? bytes - prevBytes : 0;
-          const deltaBadge = (d:number)=> d===0? null : <span className={`ml-1 inline-block align-middle ${d>0?'text-emerald-600':'text-red-600'}`}>{d>0?'▲':'▼'}</span>;
+          const deltaBadge = (d:number)=> d===0? null : <span className={`ml-1 inline-block align-middle ${d>0?'text-brand-primary':'text-red-400'}`}>{d>0?'▲':'▼'}</span>;
                     return (
                       <tr key={i} className="border-b last:border-none hover:bg-gray-50 transition-colors">
                         <td className="py-1 pr-4 font-mono">#{i}</td>

@@ -11,7 +11,7 @@ echo "=== TagCache HttpTransport Retry Behavior Demo ===\n\n";
 echo "1. Testing Authentication Failure (should NOT retry):\n";
 $authConfig = new Config([
     'http' => [
-        'base_url' => 'http://localhost:8080',
+        'base_url' => 'http://localhost:8888',
         'timeout_ms' => 1000,
         'max_retries' => 3,
         'retry_delay_ms' => 500,
@@ -71,7 +71,7 @@ echo "\n";
 echo "3. Testing Successful Request (should work immediately):\n";
 $successConfig = new Config([
     'http' => [
-        'base_url' => 'http://localhost:8080',
+        'base_url' => 'http://localhost:8888',
         'timeout_ms' => 5000,
         'max_retries' => 3,
     ],

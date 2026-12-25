@@ -4,14 +4,16 @@ namespace TagCache\Transport;
 
 use TagCache\Config;
 use TagCache\Exceptions\ApiException;
-use TagCache\Exceptions\AuthenticationException;
 use TagCache\Exceptions\ConnectionException;
 use TagCache\Exceptions\ConfigurationException;
 use TagCache\Exceptions\NotFoundException;
 use TagCache\Exceptions\TimeoutException;
+use TagCache\Exceptions\UnauthorizedException;
 
 final class TcpTransport implements TransportInterface
 {
+    private string $authUsername = '';
+    private string $authPassword = '';
     private string $host;
     private int $port;
     private int $timeoutMs;
@@ -50,6 +52,8 @@ final class TcpTransport implements TransportInterface
             'keep_alive_interval' => 30
         ];
         
+        $this->authUsername = (string)($config->auth['username'] ?? '');
+        $this->authPassword = (string)($config->auth['password'] ?? '');
         $this->host = (string)$tcp['host'];
         $this->port = (int)$tcp['port'];
         $this->timeoutMs = max(1000, (int)$tcp['timeout_ms']);
@@ -124,7 +128,7 @@ final class TcpTransport implements TransportInterface
         }
 
         // Always base64 encode to keep TCP line safe (no tabs/newlines/binary)
-        return '__TC_SERIALIZED__' . base64_encode($serialized);
+        return '__TC_SERIALIZED__' . base64_encode((string)$serialized);
     }
 
     /**
@@ -142,16 +146,18 @@ final class TcpTransport implements TransportInterface
             $decoded = base64_decode($b64, true);
             if ($decoded === false) return $value; // corrupt
 
+            // Objects are only restored for classes listed in the cache.allowed_classes option
+            $options = ['allowed_classes' => $this->config->cache['allowed_classes'] ?? false];
             $serializer = $this->config->cache['serializer'] ?? 'native';
             switch ($serializer) {
                 case 'igbinary':
-                    return function_exists('igbinary_unserialize') ? call_user_func('igbinary_unserialize', $decoded) : unserialize($decoded);
+                    return function_exists('igbinary_unserialize') ? call_user_func('igbinary_unserialize', $decoded) : unserialize($decoded, $options);
                 case 'msgpack':
-                    return function_exists('msgpack_unpack') ? call_user_func('msgpack_unpack', $decoded) : unserialize($decoded);
+                    return function_exists('msgpack_unpack') ? call_user_func('msgpack_unpack', $decoded) : unserialize($decoded, $options);
                 case 'native':
                 case 'auto':
                 default:
-                    return unserialize($decoded);
+                    return unserialize($decoded, $options);
             }
         }
         // Numeric detection (mirror HttpTransport)
@@ -185,7 +191,7 @@ final class TcpTransport implements TransportInterface
         
         // Try to get a healthy connection from pool first
         $attempts = 0;
-        while ($attempts < count($this->pool) && count($this->pool) > 0) {
+        while ($attempts < count($this->pool)) {
             $this->rr = ($this->rr + 1) % count($this->pool);
             $connInfo = $this->pool[$this->rr];
             
@@ -299,8 +305,12 @@ final class TcpTransport implements TransportInterface
                     }
                 }
                 
+                $this->authenticate($sock);
+
                 return $sock;
-                
+
+            } catch (UnauthorizedException $e) {
+                throw $e; // wrong credentials: retrying cannot help
             } catch (\Throwable $e) {
                 $lastException = $e;
                 $this->connectionFailures++;
@@ -326,7 +336,36 @@ final class TcpTransport implements TransportInterface
     }
     
     /**
+     * Sends AUTH on a new connection when a password is configured (servers with
+     * security.tcp_require_auth = true need it; older servers without AUTH are tolerated).
+     * @param resource $sock
+     */
+    private function authenticate($sock): void
+    {
+        if ($this->authPassword === '') {
+            return;
+        }
+        $line = $this->authUsername !== ''
+            ? "AUTH\t{$this->authUsername}\t{$this->authPassword}"
+            : "AUTH\t{$this->authPassword}";
+        if (strpbrk($line, "\r\n") !== false) {
+            throw new \InvalidArgumentException('TagCache credentials must not contain line breaks');
+        }
+        $reply = @fwrite($sock, $line . "\n") === false ? false : fgets($sock);
+        if ($reply === false) {
+            throw new ConnectionException('TCP authentication failed: no reply from server');
+        }
+        $reply = rtrim($reply, "\r\n");
+        if ($reply === 'ERR invalid_credentials') {
+            fclose($sock);
+            throw new UnauthorizedException('TagCache TCP authentication failed: invalid credentials');
+        }
+        // "OK" = authenticated; "ERR unknown_command" = server predates AUTH and needs none
+    }
+
+    /**
      * Checks if a connection is healthy and usable
+     * @param array{resource: resource, created: float, last_used: float, healthy: bool} $connInfo
      */
     private function isConnectionHealthy(array $connInfo): bool
     {
@@ -358,6 +397,7 @@ final class TcpTransport implements TransportInterface
     
     /**
      * Safely closes a connection
+     * @param resource $resource
      */
     private function closeConnection($resource): void
     {
@@ -403,6 +443,11 @@ final class TcpTransport implements TransportInterface
      */
     private function cmd(string $line): string
     {
+        // One command per line: a key or tag containing a line break would smuggle in a second command
+        if (strpbrk($line, "\r\n") !== false) {
+            throw new \InvalidArgumentException('TagCache keys and tags must not contain line breaks');
+        }
+
         $maxAttempts = $this->maxRetries + 1;
         $lastException = null;
         
@@ -433,16 +478,17 @@ final class TcpTransport implements TransportInterface
                 // Mark connection as healthy since command succeeded
                 $this->markConnectionHealthy($sock);
                 
-                return rtrim($resp, "\r\n");
-                
+                $resp = rtrim($resp, "\r\n");
+                if ($resp === 'ERR unauthorized') {
+                    throw new UnauthorizedException('TagCache server requires TCP authentication: set auth.username / auth.password');
+                }
+                return $resp;
+
+            } catch (UnauthorizedException $e) {
+                throw $e;
             } catch (ConnectionException|TimeoutException $e) {
                 $lastException = $e;
                 $this->markConnectionUnhealthy($sock ?? null);
-                
-                // Don't retry authentication failures
-                if ($e instanceof AuthenticationException) {
-                    throw $e;
-                }
                 
                 if ($attempt < $maxAttempts) {
                     // Exponential backoff with jitter
@@ -468,6 +514,7 @@ final class TcpTransport implements TransportInterface
     
     /**
      * Marks a connection as healthy in the pool
+     * @param resource $resource
      */
     private function markConnectionHealthy($resource): void
     {
@@ -483,6 +530,7 @@ final class TcpTransport implements TransportInterface
     
     /**
      * Marks a connection as unhealthy in the pool
+     * @param resource|null $resource
      */
     private function markConnectionUnhealthy($resource): void
     {
@@ -723,7 +771,7 @@ final class TcpTransport implements TransportInterface
     /**
      * Enhanced search with proper error handling and protocol limitations
      * @param array<string, mixed> $params
-     * @return array<string, mixed>
+     * @return array<int, array<string, string>> one ['key' => ...] per match (a plain list, unlike HttpTransport)
      * @throws ApiException|ConnectionException|TimeoutException
      */
     public function search(array $params): array

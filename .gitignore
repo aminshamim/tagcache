@@ -158,3 +158,8 @@ php-ext/*~
 php-ext/*.bak
 php-ext/*.orig
 
+
+# ---- Documentation site (docs/) ----
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

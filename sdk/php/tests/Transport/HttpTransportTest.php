@@ -24,7 +24,7 @@ class HttpTransportTest extends TestCase
         $config = new \TagCache\Config([
             'mode' => 'http',
             'http' => [
-                'base_url' => $_ENV['TAGCACHE_HTTP_URL'] ?? 'http://localhost:8080',
+                'base_url' => $_ENV['TAGCACHE_HTTP_URL'] ?? 'http://localhost:8888',
                 'timeout_ms' => 5000,
                 'max_retries' => 2,
                 'retry_delay_ms' => 100,
@@ -184,56 +184,73 @@ class HttpTransportTest extends TestCase
         }
     }
     
-    public function testFlush(): void
+    public function testCleanupByTag(): void
     {
-        $key = 'flush:test:' . uniqid();
-        
-        // Put test data
-        $this->assertTrue($this->transport->put($key, 'value', 300, ['flush']));
+        // The server may be shared with other test suites, so this removes only its own keys instead of
+        // calling flush(), which would empty the whole cache.
+        $tag = 'http:test:cleanup:' . uniqid();
+        $key = 'http:test:cleanup:key:' . uniqid();
+
+        $this->assertTrue($this->transport->put($key, 'value', 300000, [$tag]));
         $this->assertSame('value', $this->transport->get($key)['value']);
-        
-        // Flush cache
-        $this->assertGreaterThan(0, $this->transport->flush());
-        
-        // Verify deletion
+
+        $this->assertSame(1, $this->transport->invalidateTags([$tag]));
+
         $this->expectException(NotFoundException::class);
         $this->transport->get($key);
     }
-    
+
+    /**
+     * A local port that accepts connections and never answers, so requests to it time out.
+     * (An unroutable address is not reliable for this: some networks refuse it at once.)
+     * @return array{resource, string} the listening socket (keep it referenced) and its base URL
+     */
+    private function silentServer(): array
+    {
+        $server = stream_socket_server('tcp://127.0.0.1:0');
+        $this->assertNotFalse($server);
+        return [$server, 'http://' . stream_socket_get_name($server, false)];
+    }
+
     public function testConnectionTimeout(): void
     {
-        // Create transport with invalid host to test timeout
-        $config = new Config([
-            'base_url' => 'http://10.255.255.1:3030', // non-routable IP
-            'timeout_ms' => 1000,
+        [$server, $url] = $this->silentServer();
+        $transport = new HttpTransport(new Config([
+            'base_url' => $url,
+            'timeout_ms' => 300,
             'max_retries' => 0,
-        ]);
-        $transport = new HttpTransport($config);
-        
+        ]));
+
         $this->expectException(TimeoutException::class);
         $transport->get('test-key');
     }
-    
+
     public function testRetryLogic(): void
     {
-        // Create transport with invalid host but retries enabled
-        $config = new Config([
-            'base_url' => 'http://10.255.255.1:3030', // non-routable IP
-            'timeout_ms' => 500,
+        [$server, $url] = $this->silentServer();
+        $transport = new HttpTransport(new Config([
+            'base_url' => $url,
+            'timeout_ms' => 300,
             'max_retries' => 2,
-        ]);
-        $transport = new HttpTransport($config);
-        
+            'retry_delay_ms' => 50,
+        ]));
+
         $start = microtime(true);
-        
+
         try {
             $transport->get('test-key');
             $this->fail('Expected TimeoutException');
         } catch (TimeoutException $e) {
-            $duration = microtime(true) - $start;
-            // Should have tried 3 times (initial + 2 retries) with exponential backoff
-            // Minimum duration should be around 0.5s (timeout per request)
-            $this->assertGreaterThan(0.5, $duration);
+            // Initial attempt + 2 retries, each timing out after 0.3s
+            $this->assertGreaterThan(0.9, microtime(true) - $start);
         }
+    }
+
+    public function testRefusedConnectionIsAConnectionException(): void
+    {
+        $transport = new HttpTransport(new Config(['base_url' => 'http://127.0.0.1:1', 'max_retries' => 0]));
+
+        $this->expectException(ConnectionException::class);
+        $transport->get('test-key');
     }
 }

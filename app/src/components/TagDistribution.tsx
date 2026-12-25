@@ -1,84 +1,30 @@
-import { useQuery } from '@tanstack/react-query';
-import { api } from '../api/client';
-import { useAuthStore } from '../store/auth';
-import { useCacheStore } from '../store/cache';
-import { useState, useMemo, useEffect } from 'react';
+import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { useKeys } from '../store/ui';
 
-interface SearchItem { key:string; ttl_ms?:number; tags:string[]; created_ms?:number }
-
-export function TagDistribution(){
-  const token = useAuthStore(s=>s.token);
-  const { flushCounter } = useCacheStore();
-  const [activeTag,setActiveTag] = useState<string|null>(null);
-  const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey:['tag-dist', !!token],
-    queryFn: async()=>{ const r = await api.post('/search', { limit: 800, tags: [] }); return r.data.keys as SearchItem[]; },
-    enabled: !!token,
-    refetchInterval: token ? 7000 : false,
-    staleTime: 3000,
-    retry: (failureCount, err:any) => {
-      if(err?.response?.status === 401) return false;
-      return failureCount < 2;
-    }
-  });
-  // IMPORTANT: Hooks (useMemo) must be declared before any early return branches to keep order stable.
-  const { cloud, maxCount, minCount } = useMemo(()=>{
-    const counts: Record<string, number> = {};
-    (data||[]).forEach(it=> it.tags.forEach(t=> { counts[t]=(counts[t]||0)+1; }));
-    const entries = Object.entries(counts);
-    if(entries.length===0) return { cloud: [] as {tag:string; count:number}[], maxCount:1, minCount:0 };
-    entries.sort((a,b)=> b[1]-a[1]);
-    return { cloud: entries.slice(0,80).map(([tag,count])=>({tag,count})), maxCount: Math.max(...entries.map(e=>e[1])), minCount: Math.min(...entries.map(e=>e[1])) };
-  },[data]);
-
-  // Listen for flush events and refetch data
-  useEffect(() => {
-    if (flushCounter > 0) {
-      setActiveTag(null);
-      refetch();
-    }
-  }, [flushCounter, refetch]);
-  if(!token) return <div className="text-xs text-gray-500">Authenticate to view tags</div>;
-  if(isLoading) return <div className="text-xs text-gray-500">Loading tags...</div>;
-  if(error) return <div className="text-xs text-red-500">Error loading tags <button onClick={()=>refetch()} className="underline">retry</button></div>;
-
-  function scale(count:number){
-    if(maxCount===minCount) return 1;
-    return 0.4 + 0.6 * ((count - minCount)/(maxCount - minCount)); // 0.4..1.0 scale factor
-  }
-
+/** Tag cloud: the more keys carry a tag, the bigger it is. */
+export function TagDistribution() {
+  const { data, isLoading, error, refetch } = useKeys();
+  const cloud = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const k of data ?? []) for (const t of k.tags) counts.set(t, (counts.get(t) ?? 0) + 1);
+    return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 60);
+  }, [data]);
+  if (isLoading) return <div className="text-sm text-gray-500">Loading tags…</div>;
+  if (error) return <div className="text-sm text-red-400">Could not load tags. <button onClick={() => refetch()} className="underline">Try again</button></div>;
+  if (cloud.length === 0) return <div className="text-sm text-gray-500">No tags yet.</div>;
+  const max = cloud[0][1], min = cloud[cloud.length - 1][1];
   return (
-    <div className="relative">
-      {cloud.length===0 && <div className="text-xs text-gray-500">No tags</div>}
-      <div className="flex flex-wrap gap-3 items-center">
-        {cloud.map(({tag,count})=>{
-          const s = scale(count);
-          const size = 12 + s*22; // 12px .. 34px
-          const hue = 180 - s*160; // teal->orange
-          const sat = 55 + s*35;
-          const light = 40 + (1-s)*20;
-          const isActive = activeTag===tag;
-          return (
-            <button
-              key={tag}
-              onClick={()=> setActiveTag(t=> t===tag? null : tag)}
-              title={`${tag} (${count})`}
-              className={`transition-all leading-none font-semibold ${isActive?'ring-2 ring-offset-2 ring-brand-primary rounded-md px-1 -m-1':''}`}
-              style={{
-                fontSize: size,
-                color: `hsl(${hue.toFixed(0)}deg ${sat.toFixed(1)}% ${light.toFixed(1)}%)`,
-                opacity: isFetching? 0.85 : 1,
-                textShadow: '0 1px 2px rgba(0,0,0,0.08)'
-              }}
-            >{tag}</button>
-          );
-        })}
-      </div>
-      {activeTag && <div className="mt-4 p-3 bg-gray-50 rounded-md text-xs text-gray-600 flex items-center gap-3">
-        <span className="font-medium">Filter:</span>
-        <span className="px-2 py-0.5 rounded bg-white border text-gray-700 font-mono text-[11px]">{activeTag}</span>
-        <button onClick={()=>setActiveTag(null)} className="text-blue-600 hover:underline">clear</button>
-      </div>}
+    <div className="flex flex-wrap gap-x-4 gap-y-2 items-baseline">
+      {cloud.map(([tag, count]) => {
+        const s = max === min ? 0.5 : (count - min) / (max - min);
+        return (
+          <Link key={tag} to={`/ui/keys?tag=${encodeURIComponent(tag)}`} title={`${tag}: ${count} ${count === 1 ? 'key' : 'keys'}`}
+            className="font-semibold leading-tight hover:underline" style={{ fontSize: 14 + s * 18, color: s > 0.6 ? '#5ee07f' : s > 0.25 ? '#9df0b3' : '#9fb8aa' }}>
+            {tag}<span className="text-[11px] font-normal text-gray-400 ml-1">{count}</span>
+          </Link>
+        );
+      })}
     </div>
   );
 }

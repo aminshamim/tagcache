@@ -24,7 +24,7 @@ $client = tagcache_create([
   'mode' => 'tcp', // tcp|http|auto
   'host' => '127.0.0.1',
   'port' => 1984,
-  'http_base' => 'http://127.0.0.1:8080',
+  'http_base' => 'http://127.0.0.1:8888',
   'timeout_ms' => 5000,
   'pool_size' => 8,
 ]);

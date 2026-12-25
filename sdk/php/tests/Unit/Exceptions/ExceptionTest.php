@@ -64,10 +64,10 @@ class ExceptionTest extends TestCase
     
     public function testConnectionExceptionForHost(): void
     {
-        $exception = ConnectionException::forHost('localhost', 8080);
+        $exception = ConnectionException::forHost('localhost', 8888);
         
         $this->assertStringContainsString('localhost', $exception->getMessage());
-        $this->assertStringContainsString('8080', $exception->getMessage());
+        $this->assertStringContainsString('8888', $exception->getMessage());
     }
     
     public function testTimeoutException(): void

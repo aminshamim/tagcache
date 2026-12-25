@@ -22,7 +22,7 @@ class ClientTest extends TestCase
         $this->config = new Config([
             'mode' => 'http',
             'http' => [
-                'base_url' => $_ENV['TAGCACHE_HTTP_URL'] ?? 'http://localhost:8080',
+                'base_url' => $_ENV['TAGCACHE_HTTP_URL'] ?? 'http://localhost:8888',
                 'timeout_ms' => 5000,
                 'debug' => true,
             ],
@@ -200,5 +200,21 @@ class ClientTest extends TestCase
         
         // Verify deletion
         $this->assertNull($this->client->get($key));
+    }
+
+    public function testGetOrSetComputesOnceThenReturnsTheCachedValue(): void
+    {
+        $key = 'feature:test:getorset:' . uniqid();
+        $calls = 0;
+        $producer = function () use (&$calls) {
+            $calls++;
+            return 'computed';
+        };
+
+        $this->assertSame('computed', $this->client->getOrSet($key, $producer, [], 60000)->value);
+        $this->assertSame('computed', $this->client->getOrSet($key, $producer, [], 60000)->value);
+        $this->assertSame(1, $calls);
+
+        $this->client->delete($key);
     }
 }

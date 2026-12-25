@@ -11,11 +11,9 @@ RUN apt-get update && apt-get install -y \
 # Download and install TagCache v1.0.8 from GitHub
 RUN cd /tmp && \
     wget https://github.com/aminshamim/tagcache/releases/download/v1.0.8/tagcache_1.0.8_amd64.deb && \
-    tar -xzf tagcache_1.0.8_amd64.deb && \
-    cp usr/bin/tagcache /usr/bin/tagcache && \
-    cp usr/bin/bench_tcp /usr/bin/bench_tcp && \
-    chmod +x /usr/bin/tagcache /usr/bin/bench_tcp && \
-    rm -rf tagcache_1.0.8_amd64.deb usr DEBIAN
+    dpkg-deb -x tagcache_1.0.8_amd64.deb /tmp/pkg && \
+    install -m 755 /tmp/pkg/usr/bin/tagcache /tmp/pkg/usr/bin/bench_tcp /usr/bin/ && \
+    rm -rf tagcache_1.0.8_amd64.deb /tmp/pkg
 
 # Create necessary directories and set permissions
 RUN mkdir -p /etc/tagcache /var/lib/tagcache /var/log/tagcache && \
@@ -23,12 +21,12 @@ RUN mkdir -p /etc/tagcache /var/lib/tagcache /var/log/tagcache && \
     chown -R tagcache:tagcache /etc/tagcache /var/lib/tagcache /var/log/tagcache
 
 # Set environment variables
-ENV PORT=8080
+ENV PORT=8888
 ENV TCP_PORT=1984
-ENV HOST=0.0.0.0
+ENV TAGCACHE_CONFIG=/etc/tagcache/tagcache.conf
 
 # Expose ports
-EXPOSE 8080 1984
+EXPOSE 8888 1984
 
 # Create working directory
 WORKDIR /var/lib/tagcache
@@ -38,7 +36,7 @@ USER tagcache
 
 # Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD curl -f http://localhost:8080/health || exit 1
+    CMD curl -f http://localhost:8888/health || exit 1
 
 # Start TagCache
 ENTRYPOINT ["tagcache"]

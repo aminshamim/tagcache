@@ -7,7 +7,7 @@
  */
 
 // Base API URL
-$base = getenv('TAGCACHE_URL') ?: 'http://127.0.0.1:8080';
+$base = getenv('TAGCACHE_URL') ?: 'http://127.0.0.1:8888';
 
 // Load credentials either from environment or local credential.txt
 $username = getenv('TAGCACHE_USER');
@@ -22,6 +22,10 @@ if (!$username || !$password) {
     }
   }
 }
+
+// Fall back to the server's default credentials
+$username = $username ?: 'admin';
+$password = $password ?: 'password';
 
 $token = null; // bearer token once logged in
 

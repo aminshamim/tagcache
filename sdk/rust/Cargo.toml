@@ -1,0 +1,27 @@
+[package]
+name = "tagcache-client"
+version = "1.0.8"
+edition = "2021"
+license = "MIT"
+description = "Async client for TagCache, an in-memory cache server with tag-based invalidation"
+repository = "https://github.com/aminshamim/tagcache"
+homepage = "https://tagcache.hrr.bd"
+readme = "README.md"
+keywords = ["cache", "tagcache", "client", "invalidation", "tags"]
+categories = ["caching", "api-bindings", "asynchronous"]
+
+[features]
+# Enable to talk to https:// URLs.
+rustls = ["reqwest/rustls"]
+
+[dependencies]
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+
+# Standalone crate: keeps cargo from attaching it to the repository's root package.
+[workspace]

@@ -2,7 +2,9 @@ services:
   tagcache:
     build: .
     ports:
-      - "8080:8080"
+      - "8888:8888"   # HTTP API + dashboard
+      - "127.0.0.1:1984:1984"   # TagCache TCP protocol: not authenticated, so published on loopback only
+      - "6379:6379"   # Redis-compatible protocol
     environment:
-      - TC_NUM_SHARDS=128
-      - TC_SWEEP_INTERVAL_MS=250
+      - NUM_SHARDS=64
+      - TAGCACHE_PASSWORD=change-me

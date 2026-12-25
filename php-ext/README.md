@@ -50,7 +50,7 @@ A high-performance PHP extension for the TagCache in-memory cache server, featur
 
    ```bash  'port' => 1984,
 
-   php -d extension=./modules/tagcache.so examples/basic_usage.php  'http_base' => 'http://127.0.0.1:8080',
+   php -d extension=./modules/tagcache.so examples/basic_usage.php  'http_base' => 'http://127.0.0.1:8888',
 
    ```  'timeout_ms' => 5000,
 
@@ -349,3 +349,13 @@ php -d extension=./modules/tagcache.so -m | grep tagcache
 ---
 
 **Built for high-performance PHP applications requiring fast, reliable caching with advanced data organization capabilities.**
+## Authentication
+
+If the server runs with `security.tcp_require_auth = true`, pass the credentials when creating the client. `AUTH` is sent once per connection, so there is no per-command cost:
+
+```php
+$client = tagcache_create(['host' => '127.0.0.1', 'port' => 1984, 'username' => 'admin', 'password' => 'secret']);
+$cache  = TagCache::create(['password' => 'secret']);
+```
+
+`timeout_ms` (default 5000) is applied to every read and write, so an unresponsive server cannot block a PHP worker indefinitely.

@@ -7,21 +7,18 @@ services:
       dockerfile: Dockerfile
     container_name: tagcache-ubuntu
     ports:
-      - "8080:8080"   # HTTP API port
-      - "1984:1984"   # TCP protocol port
+      - "8888:8888"   # HTTP API port
+      - "127.0.0.1:1984:1984"   # TCP protocol port (not authenticated: loopback only)
     environment:
-      - PORT=8080
+      - PORT=8888
       - TCP_PORT=1984
-      - HOST=0.0.0.0
       - RUST_LOG=info
     # volumes:
-      # Optional: mount a config file
-      # - ./tagcache.conf:/etc/tagcache/tagcache.conf:ro
-      # Optional: mount a data directory for persistence
-      # - ./data:/app/data
+      # Optional: mount a config file (TAGCACHE_CONFIG points here)
+      # - ./tagcache.conf:/etc/tagcache/tagcache.conf
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8888/health"]
       interval: 30s
       timeout: 10s
       retries: 3

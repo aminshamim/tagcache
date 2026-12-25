@@ -214,7 +214,7 @@ class TcpTransportTest extends TestCase
 
         // Search functionality is not supported over TCP transport
         $this->expectException(ApiException::class);
-        $this->expectExceptionMessage('search not supported over TCP transport');
+        $this->expectExceptionMessage('search queries not supported over TCP transport');
         
         $searchParams = ['pattern' => 'search:*', 'limit' => 10];
         $transport->search($searchParams);
@@ -257,22 +257,21 @@ class TcpTransportTest extends TestCase
         $transport->list(10);
     }
 
-    public function test_flush_cache(): void
+    public function test_cleanup_of_own_keys(): void
     {
+        // The server may be shared with other test suites, so this removes only its own keys instead of
+        // calling flush(), which would empty the whole cache.
         $transport = new TcpTransport($this->createMockConfig());
+        $prefix = 'tcp:test:cleanup:' . uniqid() . ':';
 
-        // Add some test data
-        $transport->put('flush:test:1', 'value1', 60);
-        $transport->put('flush:test:2', 'value2', 60);
+        $transport->put($prefix . '1', 'value1', 60000);
+        $transport->put($prefix . '2', 'value2', 60000);
 
-        // Flush the cache
-        $result = $transport->flush();
-        $this->assertIsInt($result);
-        $this->assertGreaterThanOrEqual(0, $result);
+        $this->assertSame(2, $transport->bulkDelete([$prefix . '1', $prefix . '2']));
 
         // Verify data is gone
         $this->expectException(NotFoundException::class);
-        $transport->get('flush:test:1');
+        $transport->get($prefix . '1');
     }
 
     public function test_auth_operations(): void

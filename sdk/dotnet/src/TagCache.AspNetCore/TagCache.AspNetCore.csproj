@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Description>ASP.NET Core integration for TagCache: dependency injection, IDistributedCache and a health check.</Description>
+    <PackageTags>$(PackageTags);aspnetcore;distributedcache;session</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Everything this project needs besides the client ships with ASP.NET Core itself. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../TagCache.Client/TagCache.Client.csproj" />
+  </ItemGroup>
+
+</Project>

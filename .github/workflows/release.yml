@@ -30,9 +30,11 @@ jobs:
         
       - name: Get version from tag
         id: get_version
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}   # via env, so the tag text is never run as shell code
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${{ github.event.inputs.tag }}" >> $GITHUB_OUTPUT
+            echo "version=$INPUT_TAG" >> $GITHUB_OUTPUT
           else
             echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
           fi
@@ -154,25 +156,20 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
+          node-version: '22'
 
       - name: Install frontend dependencies
         run: |
           cd app
-          pnpm install --no-frozen-lockfile
+          npm ci
 
       - name: Build frontend
         run: |
           cd app  
-          pnpm build
+          npm run build
 
       - name: Cache cargo registry
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -224,28 +221,23 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
+          node-version: '22'
 
       - name: Install frontend dependencies
         run: |
           cd app
-          pnpm install --no-frozen-lockfile
+          npm ci
 
       - name: Build frontend
         run: |
           cd app  
-          pnpm build
+          npm run build
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
       - name: Cache cargo registry
-        uses: actions/cache@v3
+        uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
@@ -284,22 +276,17 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
+          node-version: '22'
 
       - name: Install frontend dependencies
         run: |
           cd app
-          pnpm install --no-frozen-lockfile
+          npm ci
 
       - name: Build frontend
         run: |
           cd app  
-          pnpm build
+          npm run build
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

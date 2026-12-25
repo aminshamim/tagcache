@@ -1,0 +1,44 @@
+{
+  "name": "tagcache",
+  "version": "1.0.8",
+  "description": "Client for TagCache, the in-memory cache with tag-based invalidation",
+  "license": "MIT",
+  "author": "Md Aminul Islam Sarker",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aminshamim/tagcache.git",
+    "directory": "sdk/javascript"
+  },
+  "keywords": [
+    "tagcache",
+    "cache",
+    "tags",
+    "invalidation",
+    "client"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test tests/conformance.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  },
+  "homepage": "https://tagcache.hrr.bd"
+}
